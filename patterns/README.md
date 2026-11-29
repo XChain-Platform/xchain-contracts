@@ -117,7 +117,9 @@ If you're coming from Solidity, you'll reach for a `nonReentrant` modifier.
 - Token emissions (`emit.send`, `emit.mint`, …) are **deferred**: they're queued
   during your method and applied **after** it returns. A contract cannot observe
   the effect of its own emission mid-execution, and `getBalance()` reflects state
-  as of the start of execution.
+  as of the start of execution. Normalize the returned `balance` with
+  `xchain.math.add(balance, "0")` before using it because the raw balance can use
+  exponent notation such as `"5e-7"`.
 - Cross-contract calls (`emit.execute`) are also **deferred, not inline**: the
   callee runs after your method finishes, in the order you emitted, within the
   same atomic scope - it sees your already-committed state and there is no return
