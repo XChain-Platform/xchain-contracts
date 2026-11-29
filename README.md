@@ -206,8 +206,10 @@ intra-`EXECUTE` scope, where a method's state writes and its deferred emissions
 commit or roll back together.)
 
 A safe contract **never trusts a caller-supplied amount**: it reads its own balance
-with `xchain.getBalance(xchain.getContractAddress(), tick)`. Every template here
-follows that rule; [escrow's README](./escrow/README.md) explains it in full.
+with `xchain.math.add(xchain.getBalance(xchain.getContractAddress(), tick), "0")`.
+The add normalizes exponent notation such as `"5e-7"` to plain decimal text.
+Every template here follows that rule; [escrow's README](./escrow/README.md)
+explains it in full.
 
 ## Linting
 
