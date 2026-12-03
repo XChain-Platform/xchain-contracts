@@ -56,6 +56,10 @@
 // ceiling treasury.js, priceBet.js and patterns/validation.js use.
 var MAX_WINDOW_BLOCKS = 1000000;
 
+// DEPLOYER WITHDRAW. A raw WITHDRAW lets the address that broadcast DEPLOY move
+// custody without running this contract. This template omits meta.ownerWithdraw,
+// so OWNER_WITHDRAW_OPT_IN refuses that path only when active at the deploy block;
+// an earlier deployment still trusts its deployer with all escrowed funds.
 module.exports = {
 
     // Contract identity, read off this export at deploy and recorded on chain:
@@ -64,7 +68,7 @@ module.exports = {
     meta: {
         name:        'Escrow',
         description: 'Two-party escrow with an arbiter: a buyer deposits tokens for a seller, and the funds are released, refunded, or reclaimed after a deadline only on an authorized instruction from the buyer, the seller, or the arbiter.',
-        version:     '1.5.0'
+        version:     '1.5.1'
     },
 
     // Self-declared display metadata for wallets/explorers (spec:

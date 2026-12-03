@@ -209,6 +209,10 @@ function acceptedFor(xchain, total) {
     return a;
 }
 
+// DEPLOYER WITHDRAW. A raw WITHDRAW lets the address that broadcast DEPLOY move
+// custody without running this contract. This template omits meta.ownerWithdraw,
+// so OWNER_WITHDRAW_OPT_IN refuses that path only when active at the deploy block;
+// an earlier deployment still trusts its deployer with inventory and proceeds.
 module.exports = {
 
     // Contract identity, read off this export at deploy and recorded on chain:
@@ -217,7 +221,7 @@ module.exports = {
     meta: {
         name:        'Crowdsale',
         description: 'Capped token sale with a soft cap, a hard cap and a deadline: the contract issues a fixed sale-token inventory at deploy and sends it to buyers who claim after a successful raise, while a raise that misses the soft cap refunds every buyer in full.',
-        version:     '1.8.0'
+        version:     '1.8.1'
     },
 
     // Self-declared display metadata for wallets/explorers (spec:

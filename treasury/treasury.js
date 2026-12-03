@@ -21,12 +21,12 @@
 // ---------------------------------------------------------------------------
 // WHAT THIS IS
 //
-// A token community's treasury. Anyone can deposit; funds leave ONLY through a
-// proposal that a binding VOTE poll has approved, and even then only after a
-// timelock every holder can see coming. This is the safe-by-default answer to
-// the low-turnout governance raid (BonkDAO, July 2026: $4.4M of freshly bought
-// tokens passed a $20M treasury transfer with 7 wallets voting, and the
-// transfer executed the moment the vote closed). Four stacked defenses:
+// A token community's treasury. Anyone can deposit; contract-controlled exits
+// require a proposal that a binding VOTE poll approved and a public timelock.
+// The deployer path described under CUSTODY MODEL is separate. This is the
+// answer to the low-turnout governance raid (BonkDAO, July 2026: $4.4M of
+// freshly bought tokens passed a $20M treasury transfer with 7 wallets voting,
+// and the transfer executed the moment the vote closed). Four stacked defenses:
 //
 //   1. Proposal gate - only holders of the governance token can propose.
 //   2. Poll binding  - arm() pins the poll's electorate to the governance
@@ -91,6 +91,12 @@
 // Every armed proposal names an exact (recipient, tick, amount); execution
 // sends that amount, floored onto the tick's decimal grid, and nothing else
 // (the on-grid figure paid is recorded on the proposal as `paid`).
+//
+// DEPLOYER WITHDRAW. A raw WITHDRAW moves custody to the address that broadcast
+// DEPLOY without running this contract. This template omits meta.ownerWithdraw,
+// so OWNER_WITHDRAW_OPT_IN refuses that path only when the rule was active at
+// the deploy block. An earlier deployment still trusts its deployer, who can
+// bypass every proposal, poll, timelock and veto and empty the treasury.
 // ---------------------------------------------------------------------------
 
 // Upper bound for the two integer constructor params. A sanity ceiling, not a
@@ -111,6 +117,8 @@ var MAX_WINDOW_BLOCKS = 1000000;
 var MAX_LIVE_PROPOSALS = 64;
 var MAX_LIVE_PER_PROPOSER = 16;
 var MAX_ARCHIVED_PROPOSALS = 16;
+var MAX_TICK_LENGTH = 250;
+var MAX_AMOUNT_LENGTH = 64;
 
 // Payout SEND limits, checked at propose() so a poll-approved proposal cannot
 // stall ARMED on a payout the indexer would refuse. MAX_MEMO_LENGTH mirrors
@@ -142,6 +150,31 @@ function requireSendableMemo(xchain, value) {
         var c = value.charAt(i);
         xchain.require(c !== '|' && c !== ';', 'memo cannot contain | or ;');
     }
+}
+
+function requireTickShape(xchain, value) {
+    xchain.require(typeof value === 'string' && value.length > 0, 'tick required');
+    xchain.require(value.length <= MAX_TICK_LENGTH,
+        'tick must be at most 250 characters');
+    for (var i = 0; i < value.length; i++) {
+        var c = value.charAt(i);
+        xchain.require(c !== '|' && c !== ';', 'tick cannot contain | or ;');
+    }
+}
+
+// Length cap, then the notation gate, at the door untrusted text comes through,
+// ahead of the magnitude check so unparseable text gets the plain-decimal
+// message. `amount` is raw proposer text that is stored verbatim and only met by
+// executeProposal()'s floorToDecimals BLOCKS LATER, after a poll has approved it;
+// the floor is string surgery that presupposes fixed notation and math.gt() is no
+// filter (see requirePlainDecimal). Rejecting here, rather than at execute time,
+// is deliberate: a proposal that fails the check at execute would be stuck ARMED
+// with a poll mandate behind it until its window expired.
+function requireProposalAmount(xchain, amount) {
+    xchain.require(String(amount).length <= MAX_AMOUNT_LENGTH,
+        'amount must be at most 64 characters');
+    requirePlainDecimal(xchain, amount, 'amount');
+    xchain.require(xchain.math.gt(amount, '0'), 'amount must be positive');
 }
 
 function executableHeight(xchain, rec) {
@@ -199,8 +232,8 @@ module.exports = {
     // meta.version must be bumped on any edit to this source (see CONTRIBUTING.md).
     meta: {
         name:        'Treasury',
-        description: 'Poll-governed community treasury: anyone can deposit, but funds leave only through a proposal approved by a binding VOTE poll pinned to the governance token, and then only after a public timelock the guardian can veto.',
-        version:     '1.8.0'
+        description: 'Poll-governed community treasury with a binding vote, timelock and guardian veto; deployments before OWNER_WITHDRAW_OPT_IN still let the deployer withdraw custody outside that process.',
+        version:     '1.9.0'
     },
 
     // Self-declared display metadata for wallets/explorers (spec:
@@ -283,17 +316,8 @@ module.exports = {
         xchain.require(recipient, 'recipient required');
         requireRecipientShape(xchain, recipient);
         requireSendableMemo(xchain, memo);
-        xchain.require(tick, 'tick required');
-        // Notation gate at the door untrusted text comes through, ahead of the
-        // magnitude check so unparseable text gets the plain-decimal message. `amount` is raw
-        // proposer text that is stored verbatim and only met by executeProposal()'s
-        // floorToDecimals BLOCKS LATER, after a poll has approved it; the floor is
-        // string surgery that presupposes fixed notation and math.gt() is no filter
-        // (see requirePlainDecimal). Rejecting here, rather than at execute time,
-        // is deliberate: a proposal that fails the check at execute would be stuck
-        // ARMED with a poll mandate behind it until its window expired.
-        requirePlainDecimal(xchain, amount, 'amount');
-        xchain.require(xchain.math.gt(amount, '0'), 'amount must be positive');
+        requireTickShape(xchain, tick);
+        requireProposalAmount(xchain, amount);
 
         var held = xchain.math.add(xchain.getBalance(caller, xchain.state.get('gov_tick')) || '0', '0');
         xchain.require(isAtLeastExact(xchain, held, xchain.state.get('min_propose')),
@@ -301,10 +325,8 @@ module.exports = {
 
         var live = compactLiveProposals(xchain);
         var callerLive = 0;
-        for (var i = 0; i < live.length; i++) {
-            var open = loadLiveProposal(xchain, live[i]);
-            if (open.proposer === caller) callerLive++;
-        }
+        for (var i = 0; i < live.length; i++)
+            if (live[i].proposer === caller) callerLive++;
         xchain.require(callerLive < MAX_LIVE_PER_PROPOSER,
             'proposer has reached the live proposal limit');
         xchain.require(live.length < MAX_LIVE_PROPOSALS,
@@ -324,8 +346,14 @@ module.exports = {
             poll:      null,
             armed:     null
         });
-        live.push(id);
-        saveLiveProposalIds(xchain, live);
+        live.push({
+            id: id,
+            proposer: caller,
+            created: xchain.getBlockHeight(),
+            armed: null,
+            amount: amount
+        });
+        saveLiveProposals(xchain, live);
         return id;
     },
 
@@ -404,6 +432,7 @@ module.exports = {
         rec.weight = weight;
         rec.voters = voters;
         saveProposal(xchain, id, rec);
+        markLiveProposalArmed(xchain, id, rec.armed);
     },
 
     // veto(proposalId): the guardian's kill switch, usable at any point before
@@ -498,8 +527,8 @@ module.exports = {
 // tick yet). Notation is checked here; the grid is checked at execute.
 //
 // No RegExp: the VM's syntax validator bans RegExp literals in contract source, so
-// this is a character walk. The loop is gas-metered per iteration, so an oversized
-// param exhausts the proposer's own gas rather than costing anyone else.
+// this is a character walk. Stored proposal fields are length-capped before this
+// loop so one caller cannot transfer repeated parsing costs to later callers.
 function requirePlainDecimal(xchain, value, label) {
     var s = String(value);
     xchain.require(s.length > 0, label + ' must be a plain decimal string');
@@ -620,13 +649,6 @@ function proposalKey(xchain, id) {
     return 'proposal:' + s;
 }
 
-// Read a live proposal record by its canonical id.
-function loadLiveProposal(xchain, id) {
-    var raw = xchain.state.get(proposalKey(xchain, id));
-    xchain.require(raw !== null, 'unknown proposal');
-    return JSON.parse(raw);
-}
-
 // Read a live proposal or one of the bounded recent terminal summaries.
 function loadProposal(xchain, id) {
     var key = proposalKey(xchain, id);
@@ -647,26 +669,33 @@ function saveProposal(xchain, id, rec) {
 // blocks to find and finalize its poll. An armed proposal keeps the complete
 // timelock plus execution window promised by the public API.
 function effectiveProposalStatus(xchain, rec) {
-    var height = xchain.getBlockHeight();
-    var window = parseInt(xchain.state.get('exec_window'));
-    if (rec.status === 'PROPOSED' && height > rec.created + window) return 'EXPIRED';
-    if (rec.status === 'ARMED') {
-        var deadline = rec.armed + parseInt(xchain.state.get('timelock')) + window;
-        if (height > deadline) return 'EXPIRED';
-    }
-    return rec.status;
+    return proposalStatusAt(rec.status, rec.created, rec.armed,
+        xchain.getBlockHeight(), parseInt(xchain.state.get('timelock')),
+        parseInt(xchain.state.get('exec_window')));
 }
 
-function saveLiveProposalIds(xchain, ids) {
-    xchain.state.set('live_proposals', JSON.stringify(ids));
+function proposalStatusAt(status, created, armed, height, timelock, window) {
+    if (status === 'PROPOSED' && height > created + window) return 'EXPIRED';
+    if (status === 'ARMED' && height > armed + timelock + window) return 'EXPIRED';
+    return status;
+}
+
+function saveLiveProposals(xchain, entries) {
+    xchain.state.set('live_proposals', JSON.stringify(entries));
+}
+
+function markLiveProposalArmed(xchain, id, height) {
+    var entries = JSON.parse(xchain.state.get('live_proposals'));
+    for (var i = 0; i < entries.length; i++)
+        if (entries[i].id === String(id)) entries[i].armed = height;
+    saveLiveProposals(xchain, entries);
 }
 
 // Keep only a compact outcome in the bounded archive. Full proposal terms and
 // memos remain in the immutable action history; omitting them here prevents an
 // attacker from multiplying a near-limit memo across the archive value.
-function archiveProposal(xchain, id, rec) {
-    var archive = JSON.parse(xchain.state.get('proposal_archive'));
-    archive.push({
+function archiveSummary(id, rec) {
+    return {
         id: String(id),
         proposer: rec.proposer,
         status: rec.status,
@@ -674,41 +703,61 @@ function archiveProposal(xchain, id, rec) {
         settled: rec.executed || rec.vetoed || rec.cancelled || rec.expired,
         amount: String(rec.amount).length <= 256 ? rec.amount : null,
         paid: rec.paid || null
-    });
-    if (archive.length > MAX_ARCHIVED_PROPOSALS) archive.shift();
+    };
+}
+
+function appendArchive(xchain, summaries) {
+    var archive = JSON.parse(xchain.state.get('proposal_archive'));
+    for (var i = 0; i < summaries.length; i++) archive.push(summaries[i]);
+    if (archive.length > MAX_ARCHIVED_PROPOSALS)
+        archive = archive.slice(archive.length - MAX_ARCHIVED_PROPOSALS);
     xchain.state.set('proposal_archive', JSON.stringify(archive));
+}
+
+function archiveProposal(xchain, id, rec) {
+    appendArchive(xchain, [archiveSummary(id, rec)]);
 }
 
 // Remove a terminal proposal's individual key immediately, then retain its
 // compact outcome in the fixed archive value.
 function settleProposal(xchain, id, rec) {
-    var ids = JSON.parse(xchain.state.get('live_proposals'));
+    var entries = JSON.parse(xchain.state.get('live_proposals'));
     var kept = [];
-    for (var i = 0; i < ids.length; i++)
-        if (ids[i] !== String(id)) kept.push(ids[i]);
+    for (var i = 0; i < entries.length; i++)
+        if (entries[i].id !== String(id)) kept.push(entries[i]);
     xchain.state.delete(proposalKey(xchain, id));
-    saveLiveProposalIds(xchain, kept);
+    saveLiveProposals(xchain, kept);
     archiveProposal(xchain, id, rec);
 }
 
 // Scan a fixed-size live set before admitting another proposal. This is both
 // the state-growth bound and the recovery path for abandoned proposals.
 function compactLiveProposals(xchain) {
-    var ids = JSON.parse(xchain.state.get('live_proposals'));
+    var entries = JSON.parse(xchain.state.get('live_proposals'));
     var kept = [];
-    for (var i = 0; i < ids.length; i++) {
-        var raw = xchain.state.get(proposalKey(xchain, ids[i]));
-        if (raw === null) continue;
-        var rec = JSON.parse(raw);
-        if (effectiveProposalStatus(xchain, rec) === 'EXPIRED') {
-            rec.status = 'EXPIRED';
-            rec.expired = xchain.getBlockHeight();
-            xchain.state.delete(proposalKey(xchain, ids[i]));
-            archiveProposal(xchain, ids[i], rec);
-        } else {
-            kept.push(ids[i]);
+    var expired = [];
+    var height = xchain.getBlockHeight();
+    var timelock = parseInt(xchain.state.get('timelock'));
+    var window = parseInt(xchain.state.get('exec_window'));
+    for (var i = 0; i < entries.length; i++) {
+        var entry = entries[i];
+        var status = entry.armed === null ? 'PROPOSED' : 'ARMED';
+        if (proposalStatusAt(status, entry.created, entry.armed,
+            height, timelock, window) !== 'EXPIRED') {
+            kept.push(entry);
+            continue;
         }
+        // The index holds only ids that propose() minted, so the key is built
+        // directly instead of re-running the id validation per expired entry.
+        xchain.state.delete('proposal:' + entry.id);
+        expired.push(archiveSummary(entry.id, {
+            proposer: entry.proposer, status: 'EXPIRED', created: entry.created,
+            expired: height, amount: entry.amount
+        }));
     }
-    saveLiveProposalIds(xchain, kept);
+    // One archive read and write for the whole sweep keeps the cost of a full
+    // expiring live set independent of how many entries expire together.
+    if (expired.length > 0) appendArchive(xchain, expired);
+    saveLiveProposals(xchain, kept);
     return kept;
 }

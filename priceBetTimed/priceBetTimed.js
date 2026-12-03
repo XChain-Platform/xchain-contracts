@@ -115,6 +115,10 @@ var PAYOUT_MEMO = 'priceBetTimed payout';
 // each read is a metered VM_STATE-class charge (100 gas).
 var MAX_READS = 200;
 
+// DEPLOYER WITHDRAW. A raw WITHDRAW lets the address that broadcast DEPLOY move
+// custody without running this contract. This template omits meta.ownerWithdraw,
+// so OWNER_WITHDRAW_OPT_IN refuses that path only when active at the deploy block;
+// an earlier deployment still trusts its deployer with both matched stakes.
 module.exports = {
 
     // Contract identity, read off this export at deploy and recorded on chain:
@@ -123,7 +127,7 @@ module.exports = {
     meta: {
         name:        'Timed Price Bet',
         description: 'Two-party binary option decided by clock time: the parties agree on a settle timestamp, and settlement scans finalized oracle rounds from a cursor recorded at acceptance, capped at 200 reads per call, for the first round at or after that instant.',
-        version:     '1.8.0'
+        version:     '1.8.1'
     },
 
     // Self-declared display metadata for wallets/explorers (spec:

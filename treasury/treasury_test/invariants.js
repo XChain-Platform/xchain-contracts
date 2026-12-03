@@ -19,6 +19,7 @@ const fs = require('fs');
 const path = require('path');
 const { available, Harness, rng, bn } = require('../../test/helpers/harness.js');
 const registerGrowthTests = require('./growth');
+const registerGrowthBoundTests = require('./growth_bounds');
 
 const VM_DIR = path.join(__dirname, '..', '..', '..', 'xchain-vm');
 let XChainVM, E2EHarness, assertSuccess, assertReverted;
@@ -345,8 +346,10 @@ function armed(mode, amount, opts) {
     });
 });
 
-registerGrowthTests({
+const growthContext = {
     assert, XChainVM, E2EHarness, assertSuccess, assertReverted, CODE,
     GUARDIAN, HOLDER, ATTACKER, PAYEE, ADDR, GOV, PAY,
     TIMELOCK, WINDOW, MIN_PROPOSE
-});
+};
+registerGrowthTests(growthContext);
+registerGrowthBoundTests(growthContext);

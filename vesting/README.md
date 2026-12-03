@@ -120,6 +120,12 @@ revoked grant's frozen cap is claimed).
 - **Grantor trust on revocable grants.** A revocable grant lets the grantor cut
   it short. Use `revocable="false"` for trustless grants.
 
+**Deployer raw WITHDRAW.** A raw `WITHDRAW` lets the address that broadcast
+`DEPLOY` move custody without running this contract. This template omits
+`meta.ownerWithdraw`, so `OWNER_WITHDRAW_OPT_IN` refuses that path only when the
+rule was active at the deploy block. An earlier deployment still trusts its
+deployer with the grant balance.
+
 ## Tests
 
 ```

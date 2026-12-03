@@ -1,8 +1,9 @@
 # Treasury
 
 A poll-governed community treasury with a timelock and a guardian veto. Anyone
-can deposit; funds leave only through a proposal that a binding `VOTE` poll has
-approved, and even then only after a waiting period every holder can see coming.
+can deposit. Contract-controlled exits require a proposal that a binding `VOTE`
+poll approved and a waiting period every holder can see coming. Deployments made
+before `OWNER_WITHDRAW_OPT_IN` still trust the deployer as described below.
 
 ## Why this template exists
 
@@ -56,15 +57,15 @@ almost no turnout.
   react" is exactly what failed at BonkDAO; prefer `guardian` mode.
 
 The guardian should be a multi-party address in production. It can censor
-proposals (refuse to bind, veto) but can never move funds itself: there is no
-withdraw path outside an executed proposal.
+proposals (refuse to bind, veto) but the guardian role itself cannot move funds.
+The separate raw deployer `WITHDRAW` path is described under known limitations.
 
 ## Lifecycle
 
 | Method | Who | Effect |
 |---|---|---|
 | `initialize(guardian, govTick, timelockBlocks, executeWindowBlocks, minProposeBalance, mode)` | deployer | Sets immutable config. `mode` is `"guardian"` or `"open"`. Runs once: a later call reverts with `already initialized`. |
-| `propose(recipient, tick, amount, memo)` | any `govTick` holder with ≥ `minProposeBalance` | Records proposal N; status `PROPOSED`. Returns the id. A proposal must arm within `executeWindowBlocks`. Reverts unless `recipient` is 14 to 90 letters and digits and `memo` is a string of at most 250 characters with no `\|` or `;`; the memo is sent with the payout. |
+| `propose(recipient, tick, amount, memo)` | any `govTick` holder with ≥ `minProposeBalance` | Records proposal N; status `PROPOSED`. Returns the id. A proposal must arm within `executeWindowBlocks`. Reverts unless `recipient` is 14 to 90 letters and digits, `tick` is 1 to 250 characters with no `\|` or `;`, `amount` is at most 64 characters, and `memo` is at most 250 characters with no `\|` or `;`. |
 | `approvePoll(proposalId, pollIndex)` | guardian (guardian mode only) | Binds the verified poll to the proposal. |
 | `arm(...)` | the poll finalization callback only | Set as the binding poll's `CALLBACK_METHOD`. Verifies the result and starts the timelock; status `ARMED`. |
 | `veto(proposalId)` | guardian | Kills a `PROPOSED` or `ARMED` proposal; status `VETOED`. |
@@ -77,12 +78,13 @@ Proposal state is bounded. At most 64 proposals can be live at once, and one
 address can hold at most 16 of those slots. A `PROPOSED` record that has not
 armed after `executeWindowBlocks` is expired; an `ARMED` record expires after
 its timelock and execution window. The next `propose()` removes expired
-records before checking either cap. `cancel`, `veto`, and successful execution
+records before checking either cap. The live index stores only each id,
+proposer, creation height, armed height and bounded amount, so admission and
+expiry never read full proposal records. `cancel`, `veto`, and successful execution
 remove the full record immediately and rotate a compact outcome into a
 16-entry archive stored under one state key. The immutable action history is
 the source for older or full terminal proposal details. Compact summaries keep
-the status, proposer, heights, paid amount, and ordinary voted amounts (amount
-strings longer than 256 characters are omitted from the summary).
+the status, proposer, heights, paid amount, and voted amount.
 
 `propose(...)` requires `amount` to be a **plain fixed-notation decimal**
 (digits, at most one decimal point with digits on both sides). It is a
@@ -189,13 +191,23 @@ conventions, then (guardian mode) asks the guardian to bind it:
   balance only at the moment it runs, so one holder can move the same balance
   between addresses and fill all 64 slots until those unarmed proposals go
   stale, and every other holder is refused meanwhile; the same holder can
-  retake the slots once they go stale, every `executeWindowBlocks`. Funds are
-  not at risk, since arming and execution are unaffected. The guardian's `veto` frees one
+  retake the slots once they go stale, every `executeWindowBlocks`. From template
+  version 1.9.0, stored record size does not affect this scan. Earlier versions
+  allowed an oversized `tick` or `amount` to push later `propose()` calls past
+  their gas ceiling, including the expiry scan; the guardian must veto each such
+  record to recover. Funds are not at risk, since arming and execution are unaffected. The guardian's `veto` frees one
   slot per call; a fork that needs Sybil resistance should tie each live slot
   to its own locked or bonded balance.
 
 ## Known limitations (by design, for a teaching baseline)
 
+- **The deployer can raw-WITHDRAW custody where owner WITHDRAW is allowed.**
+  A raw `WITHDRAW` moves contract custody to the address that broadcast `DEPLOY`
+  without running this code. This template omits `meta.ownerWithdraw`, so
+  `OWNER_WITHDRAW_OPT_IN` refuses that path only when the rule was active at the
+  deploy block. An earlier deployment still lets its deployer empty the treasury
+  without a proposal, poll, timelock or veto. Compare the deploy block with the
+  activation for that network before depositing.
 - **The poll's gates are not verifiable on-chain.** Repeated because it is the
   big one: `QUORUM` and `MIN_VOTERS` must be set on a binding poll, but a
   token-sized gate reports as met exactly like a real one, and the option

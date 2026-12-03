@@ -81,6 +81,10 @@ var MAX_PRICE_CHARS = 40;
 // refund would let either party block both stakes from coming back.
 var PAYOUT_MEMO = 'priceBet payout';
 
+// DEPLOYER WITHDRAW. A raw WITHDRAW lets the address that broadcast DEPLOY move
+// custody without running this contract. This template omits meta.ownerWithdraw,
+// so OWNER_WITHDRAW_OPT_IN refuses that path only when active at the deploy block;
+// an earlier deployment still trusts its deployer with both matched stakes.
 module.exports = {
 
     // Contract identity, read off this export at deploy and recorded on chain:
@@ -89,7 +93,7 @@ module.exports = {
     meta: {
         name:        'Price Bet',
         description: 'Two-party binary option on an oracle price: the maker fixes the pair, strike, side and stake and a taker matches it, and once the agreed oracle round is published anyone can settle deterministically to the winning side, or return both stakes on an exact tie.',
-        version:     '1.6.0'
+        version:     '1.6.1'
     },
 
     // Self-declared display metadata for wallets/explorers (spec:
