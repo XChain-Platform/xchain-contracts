@@ -22,6 +22,7 @@ const registerCustodyTests = require('./price_bet_timed_test/custody_tests');
 const registerNumericSeamTests = require('./price_bet_timed_test/numeric_seam_tests');
 const registerDeployValidationTests = require('./price_bet_timed_test/deploy_validation_tests');
 const registerPayoutMemoTests = require('./price_bet_timed_test/payout_memo_tests');
+const registerScanGasTests = require('./price_bet_timed_test/scan_gas_tests');
 
 const VM_DIR = path.join(__dirname, '..', '..', 'xchain-vm');
 let XChainVM, E2EHarness, assertSuccess, assertReverted, assertBalance,
@@ -61,8 +62,14 @@ const h = new Proxy({}, {
 });
 function setHarness(next) { current = next; }
 
-async function deployBet(side, window) {
-    setHarness(new E2EHarness(XChainVM));
+// Regtest arms the parse argument meter (mainnet and testnet leave it unarmed),
+// so a test whose settle() parses more rounds than the flat per-parse charge
+// fits in one call deploys there.
+const ARMED_NETWORK = 'regtest';
+
+// Deploys on mainnet rules unless `network` names another harness network.
+async function deployBet(side, window, network) {
+    setHarness(new E2EHarness(XChainVM, network ? { network } : undefined));
     assert.strictEqual(h.ledger.blockTimestamp, T0, 'harness clock drifted from the T0 the bet is built on');
     h.seedBalance(MAKER, 'XCHAIN', '1000000');
     h.seedBalance(MAKER, TICK, '100');
@@ -130,7 +137,7 @@ function returned(r) { return JSON.parse(r.returnValue); }
 function buildContext() {
     return {
         ADDR, MAKER, TAKER, STRANGER, TICK, PAIR, STRIKE, STAKE, T0, T, CODE, XChainVM, E2EHarness,
-        assert, assertSuccess, assertReverted, assertBalance, assertContractBalance, assertContractState,
+        ARMED_NETWORK, assert, assertSuccess, assertReverted, assertBalance, assertContractBalance, assertContractState,
         h, setHarness, deployBet, seedTipRound, depositAnd, publishRounds, publishRoundsWithTip,
         settleBy, returned
     };
@@ -184,6 +191,7 @@ function registerExactPayoutGuardTests(context) {
     registerDeployValidationTests(context);
     registerExactPayoutGuardTests(context);
     registerPayoutMemoTests(context);
+    registerScanGasTests(context);
 });
 
 // Seeded invariant suite on the in-process harness (runs without the VM sibling).
