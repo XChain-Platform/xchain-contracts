@@ -76,13 +76,12 @@ module.exports = function registerScanGasTests(c) {
             assert.match(String(page.error), /^out_of_gas/);
         });
 
-        it('mainnet rules, parse argument meter unarmed: a full-page scan runs out of gas (expect SCANNING once mainnet arms it)', async function () {
-            assert.strictEqual(c.XChainVM.PARSE_ARGUMENT_METER_ACTIVATION.mainnet, null,
-                'mainnet arms the parse argument meter: assert SCANNING here and drop the unarmed title');
+        it('mainnet rules, parse argument meter armed from genesis: a full-page scan stays inside the default gas ceiling', async function () {
+            assert.strictEqual(c.XChainVM.PARSE_ARGUMENT_METER_ACTIVATION.mainnet, 0);
             const page = await scan(c, 250, 'mainnet');
             assert.strictEqual(c.h.network, 'mainnet');
-            assert.strictEqual(page.success, false);
-            assert.match(String(page.error), /^out_of_gas: used \d+ of 1000000$/);
+            assertSuccess(page);
+            assert.strictEqual(returned(page), 'SCANNING');
         });
     });
 };
