@@ -63,6 +63,27 @@ function call(h, method, params, caller) {
     return h.execute({ contractAddress: ADDR, method: method, params: params || [], caller: caller || 'addr1' });
 }
 
+function assertCallbackOutcome(h, id, r, seed, priceBefore, pendingBefore) {
+    const resp = h.responses[id];
+    if (id !== pendingBefore) {
+        assert.ok(!r.success, 'seed ' + seed + ': non-pending id committed');
+        assert.match(r.error, /not the pending request/);
+    } else if (!resp) {
+        assert.ok(!r.success, 'seed ' + seed + ': unsettled id committed');
+        assert.match(r.error, /no response yet/);
+    } else if (resp.status !== 'ok') {
+        assert.ok(!r.success, 'seed ' + seed + ': failed attestation committed');
+    } else {
+        assert.ok(r.success, r.error);
+        assert.strictEqual(h.state(ADDR, 'price'), resp.payload);
+        assert.strictEqual(h.state(ADDR, 'pending'), null);
+    }
+    if (!r.success) {
+        assert.strictEqual(h.state(ADDR, 'price'), priceBefore, 'a revert changed price');
+        assert.strictEqual(h.state(ADDR, 'pending'), pendingBefore, 'a revert changed pending');
+    }
+}
+
 (available ? describe : describe.skip)('urlOracle invariants (in-process)', function () {
 
     it('price only ever holds a settled ok payload; nothing moves tokens; seeded call sequences', function () {
@@ -98,24 +119,7 @@ function call(h, method, params, caller) {
                     const priceBefore = h.state(ADDR, 'price');
                     const pendingBefore = h.state(ADDR, 'pending');
                     r = call(h, 'onPrice', [id, 'http_get', 'ok', ''], R.pick(CALLERS));
-                    const resp = h.responses[id];
-                    if (id !== pendingBefore) {
-                        assert.ok(!r.success, 'seed ' + seed + ': non-pending id committed');
-                        assert.match(r.error, /not the pending request/);
-                    } else if (!resp) {
-                        assert.ok(!r.success, 'seed ' + seed + ': unsettled id committed');
-                        assert.match(r.error, /no response yet/);
-                    } else if (resp.status !== 'ok') {
-                        assert.ok(!r.success, 'seed ' + seed + ': failed attestation committed');
-                    } else {
-                        assert.ok(r.success, r.error);
-                        assert.strictEqual(h.state(ADDR, 'price'), resp.payload);
-                        assert.strictEqual(h.state(ADDR, 'pending'), null);
-                    }
-                    if (!r.success) {
-                        assert.strictEqual(h.state(ADDR, 'price'), priceBefore, 'a revert changed price');
-                        assert.strictEqual(h.state(ADDR, 'pending'), pendingBefore, 'a revert changed pending');
-                    }
+                    assertCallbackOutcome(h, id, r, seed, priceBefore, pendingBefore);
                 }
                 if (r) assert.ok(r.actions.every((a) => a.action === 'ATTEST'), 'seed ' + seed + ': token action emitted');
                 const price = h.state(ADDR, 'price');
