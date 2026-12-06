@@ -170,6 +170,12 @@ await sdk.contracts.execute({ contractActionIndex: auctionIndex, method: 'settle
   deposit" rejection. Note `cancel()` is terminal: a seller who was merely short
   and would rather retry should deposit the remainder and call `fund()` again.
 
+**Deployer raw WITHDRAW.** A raw `WITHDRAW` lets the address that broadcast
+`DEPLOY` move custody without running this contract. This template omits
+`meta.ownerWithdraw`, so `OWNER_WITHDRAW_OPT_IN` refuses that path only when the
+rule was active at the deploy block. An earlier deployment still trusts its
+deployer with the item and live bids.
+
 ## Tests
 
 `english_auction.test.js` runs the real template through the VM (Node 22 /

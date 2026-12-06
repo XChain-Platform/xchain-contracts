@@ -205,9 +205,18 @@ batching the deposit behind it. ("Atomic" in these templates means the
 intra-`EXECUTE` scope, where a method's state writes and its deferred emissions
 commit or roll back together.)
 
+A raw `WITHDRAW` can also move a contract's custody to the address that
+broadcast `DEPLOY` without running template code. Templates that omit
+`meta.ownerWithdraw` refuse that path only when `OWNER_WITHDRAW_OPT_IN` was
+active at their deploy block. Earlier deployments still trust their deployer,
+and this path overrides every release rule above, including balances described
+as staying in custody. Each custody template README states the impact.
+
 A safe contract **never trusts a caller-supplied amount**: it reads its own balance
-with `xchain.getBalance(xchain.getContractAddress(), tick)`. Every template here
-follows that rule; [escrow's README](./escrow/README.md) explains it in full.
+with `xchain.math.add(xchain.getBalance(xchain.getContractAddress(), tick), "0")`.
+The add normalizes exponent notation such as `"5e-7"` to plain decimal text.
+Every template here follows that rule; [escrow's README](./escrow/README.md)
+explains it in full.
 
 ## Linting
 

@@ -209,6 +209,10 @@ function acceptedFor(xchain, total) {
     return a;
 }
 
+// DEPLOYER WITHDRAW. A raw WITHDRAW lets the address that broadcast DEPLOY move
+// custody without running this contract. This template omits meta.ownerWithdraw,
+// so OWNER_WITHDRAW_OPT_IN refuses that path only when active at the deploy block;
+// an earlier deployment still trusts its deployer with inventory and proceeds.
 module.exports = {
 
     // Contract identity, read off this export at deploy and recorded on chain:
@@ -217,7 +221,7 @@ module.exports = {
     meta: {
         name:        'Crowdsale',
         description: 'Capped token sale with a soft cap, a hard cap and a deadline: the contract issues a fixed sale-token inventory at deploy and sends it to buyers who claim after a successful raise, while a raise that misses the soft cap refunds every buyer in full.',
-        version:     '1.8.0'
+        version:     '1.8.1'
     },
 
     // Self-declared display metadata for wallets/explorers (spec:
@@ -252,14 +256,15 @@ module.exports = {
         xchain.require(payTick !== saleTick, 'payTick and saleTick must differ');
         xchain.require(rate, 'rate must be positive');
         requirePlainDecimal(xchain, rate, 'rate');
-        xchain.require(xchain.math.gt(rate, '0'), 'rate must be positive');
+        xchain.require(!isAtLeastExact(xchain, '0', rate), 'rate must be positive');
         // Require both caps in plain decimal notation, as rate is: they are stored and
         // echoed by info() verbatim, and hardCap sizes the issued supply.
         xchain.require(softCap, 'softCap must be positive');
         requirePlainDecimal(xchain, softCap, 'softCap');
         xchain.require(hardCap, 'hardCap must be >= softCap');
         requirePlainDecimal(xchain, hardCap, 'hardCap');
-        xchain.require(xchain.math.gt(softCap, '0'), 'softCap must be positive');
+        xchain.require(!isAtLeastExact(xchain, '0', softCap), 'softCap must be positive');
+        // rate and softCap test exactly, as gt reads one 18-decimal base unit as zero.
         // Require hardCap >= softCap exactly, or the exact soft-cap check could never pass.
         xchain.require(isAtLeastExact(xchain, hardCap, softCap), 'hardCap must be >= softCap');
         // Shape-check the window, do NOT parseInt-then-range-check it. This is the

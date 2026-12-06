@@ -132,6 +132,12 @@ await sdk.contracts.execute({ contractActionIndex: idx, method: 'release' });
   sweeps the entire held balance.
 - **Arbiter is trusted**, same as `escrow`.
 
+**Deployer raw WITHDRAW.** A raw `WITHDRAW` lets the address that broadcast
+`DEPLOY` move custody without running this contract. This template omits
+`meta.ownerWithdraw`, so `OWNER_WITHDRAW_OPT_IN` refuses that path only when the
+rule was active at the deploy block. An earlier deployment still trusts its
+deployer with all escrowed funds.
+
 ## Tests
 
 `escrowDelivery.test.js` runs the real template through the VM (Node 22 /

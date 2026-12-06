@@ -3,13 +3,13 @@
 // The first round at/after settleTime decides the winner, whichever side.
 function registerDecidingRoundTests(context) {
     const {
-        ADDR, MAKER, TAKER, STRANGER, TICK, T, h,
+        ADDR, MAKER, TAKER, STRANGER, TICK, T, h, ARMED_NETWORK,
         assert, assertSuccess, assertBalance, assertContractBalance, assertContractState,
         deployBet, depositAnd, publishRounds, settleBy, returned
     } = context;
 
     it('the FIRST round at/after settleTime decides: gaps skipped, later rounds ignored', async function () {
-        await deployBet('OVER');
+        await deployBet('OVER', undefined, ARMED_NETWORK);
         await depositAnd(MAKER, 'fund');
         await depositAnd(TAKER, 'accept');
 
@@ -79,13 +79,13 @@ function registerPushAndPendingTests(context) {
 // A paged backlog scan, and the maker cancelling before a match.
 function registerScanAndCancelTests(context) {
     const {
-        ADDR, MAKER, TAKER, STRANGER, TICK, T, h,
+        ADDR, MAKER, TAKER, STRANGER, TICK, T, h, ARMED_NETWORK,
         assert, assertSuccess, assertBalance, assertContractState,
         deployBet, depositAnd, publishRounds, settleBy, returned
     } = context;
 
     it('long pre-deadline backlog is paged: SCANNING persists the cursor, next call settles', async function () {
-        await deployBet('OVER');
+        await deployBet('OVER', undefined, ARMED_NETWORK);
         await depositAnd(MAKER, 'fund');
         await depositAnd(TAKER, 'accept'); // no oracle data yet -> cursor = 1
 

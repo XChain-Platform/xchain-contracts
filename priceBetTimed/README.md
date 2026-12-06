@@ -186,6 +186,12 @@ translation adds its own surface:
   `getPrice()` outright during a stall: see the deployer advisory at the top
   of this file.
 
+**Deployer raw WITHDRAW.** A raw `WITHDRAW` lets the address that broadcast
+`DEPLOY` move custody without running this contract. This template omits
+`meta.ownerWithdraw`, so `OWNER_WITHDRAW_OPT_IN` refuses that path only when the
+rule was active at the deploy block. An earlier deployment still trusts its
+deployer with both matched stakes.
+
 ## Tests
 
 ```bash

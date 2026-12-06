@@ -82,6 +82,7 @@ function tickDecimals(xchain, tick) {
     return info.DECIMALS;
 }
 
+// Deployer WITHDRAW is refused only where OWNER_WITHDRAW_OPT_IN was active at deploy (README).
 module.exports = {
 
     // Contract identity, read off this export at deploy and recorded on chain:
@@ -90,7 +91,7 @@ module.exports = {
     meta: {
         name:        'English Auction',
         description: 'Ascending-bid auction: each new bid must strictly exceed the current high bid and refunds the bidder it topped in the same execution, and after the deadline anyone can settle the item to the high bidder and the winning bid to the seller.',
-        version:     '1.7.0'
+        version:     '1.7.1'
     },
 
     // Self-declared display metadata for wallets/explorers (spec:

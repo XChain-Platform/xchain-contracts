@@ -179,7 +179,8 @@ function registerEvictedRoundReadAttacks(context) {
 function registerEvictedRoundSpanAttacks(context) {
     const {
         ADDR, MAKER, TAKER, STRANGER, TICK, PAIR, T, assertSuccess, assertReverted, assertBalance,
-        assertContractBalance, assertContractState, h, deployBet, depositAnd, publishRounds, settleBy
+        assertContractBalance, assertContractState, h, deployBet, depositAnd, publishRounds, settleBy,
+        ARMED_NETWORK
     } = context;
 
     it('a fully evicted scan span reverts instead of reporting SCANNING forever', async function () {
@@ -200,7 +201,7 @@ function registerEvictedRoundSpanAttacks(context) {
     it('an absent round INSIDE the window is still a genuine gap and still settles', async function () {
         // With the cursor at or above the floor a missing round is a skipped
         // round, so the scan keeps stepping over it.
-        await deployBet('OVER');
+        await deployBet('OVER', undefined, ARMED_NETWORK);
         await depositAnd(MAKER, 'fund');
         publishRounds({ 2: { ts: T - 1200, price: '59000' } });   // tip at match
         await depositAnd(TAKER, 'accept');                        // pins cursor = 2
@@ -289,14 +290,14 @@ function registerEvictedWithheldTipAttacks(context) {
 function registerCursorAttacks(context) {
     const {
         ADDR, MAKER, TAKER, STRANGER, TICK, T, assert, assertSuccess, assertBalance, assertContractState,
-        h, deployBet, depositAnd, publishRounds, settleBy, returned
+        h, deployBet, depositAnd, publishRounds, settleBy, returned, ARMED_NETWORK
     } = context;
 
     it('PENDING advances the cursor, so window slide cannot wedge a watched bet', async function () {
         // The cursor only matters inside the node's preload window, so a
         // pre-expiry call must be able to move it. The floor is raised directly
         // because the wedge is a floor-above-cursor relation, not a round count.
-        await deployBet('OVER');
+        await deployBet('OVER', undefined, ARMED_NETWORK);
         await depositAnd(MAKER, 'fund');
         publishRounds({ 2: { ts: T - 1200, price: '59000' } });
         await depositAnd(TAKER, 'accept');                        // pins cursor = 2

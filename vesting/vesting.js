@@ -93,6 +93,10 @@ function tickDecimals(xchain, tick) {
     return info.DECIMALS;
 }
 
+// DEPLOYER WITHDRAW. A raw WITHDRAW lets the address that broadcast DEPLOY move
+// custody without running this contract. This template omits meta.ownerWithdraw,
+// so OWNER_WITHDRAW_OPT_IN refuses that path only when active at the deploy block;
+// an earlier deployment still trusts its deployer with the grant balance.
 module.exports = {
 
     // Contract identity, read off this export at deploy and recorded on chain:
@@ -101,7 +105,7 @@ module.exports = {
     meta: {
         name:        'Vesting',
         description: 'Linear token vesting with a cliff: a grantor locks tokens for a beneficiary who claims whatever has vested at the current block height, measured in blocks and truncated down, and a revocable grant lets the grantor reclaim the still-unvested remainder.',
-        version:     '1.6.0'
+        version:     '1.6.1'
     },
 
     // Self-declared display metadata for wallets/explorers (spec:
@@ -135,7 +139,8 @@ module.exports = {
         // Refuse 'Infinity', 'NaN' and exponent text: no deposit can ever fund such a grant,
         // so every DEPOSIT sent to it would sit unrecoverable in custody.
         requirePlainDecimal(xchain, total, 'total');
-        xchain.require(xchain.math.gt(total, '0'), 'total must be positive');
+        // Exact sign test: a tolerant gt reads one 18-decimal base unit as zero.
+        xchain.require(isPositiveExact(total), 'total must be positive');
         // Shape-check the schedule terms, do NOT parseInt-then-range-check them. A
         // radix-less parseInt blesses spellings that mean something else entirely
         // ('1e3' -> 1, '0x10' -> 16, '7abc' -> 7, ' 7' -> 7, '5.99' -> 5), and both
