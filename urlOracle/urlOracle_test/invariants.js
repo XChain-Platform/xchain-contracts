@@ -99,7 +99,10 @@ function call(h, method, params, caller) {
                     const pendingBefore = h.state(ADDR, 'pending');
                     r = call(h, 'onPrice', [id, 'http_get', 'ok', ''], R.pick(CALLERS));
                     const resp = h.responses[id];
-                    if (!resp) {
+                    if (id !== pendingBefore) {
+                        assert.ok(!r.success, 'seed ' + seed + ': non-pending id committed');
+                        assert.match(r.error, /not the pending request/);
+                    } else if (!resp) {
                         assert.ok(!r.success, 'seed ' + seed + ': unsettled id committed');
                         assert.match(r.error, /no response yet/);
                     } else if (resp.status !== 'ok') {
@@ -145,9 +148,7 @@ function call(h, method, params, caller) {
         assert.strictEqual(h.state(ADDR, 'price'), null);
     });
 
-    // KNOWN LIMITATION (documented in urlOracle.js and README): onPrice is not pinned
-    // to the pending request. This pins the documented behaviour so a change to it is visible.
-    it('documented limitation: an older settled response replays over a newer price and clears pending', function () {
+    it('rejects a settled response replay without changing price or pending, then settles the pending request', function () {
         const h = setup();
         const old = call(h, 'requestPrice', [URL]).result;
         h.seedAttestation(old, { status: 'ok', payload: '100', providerId: 'http_get' });
@@ -156,10 +157,15 @@ function call(h, method, params, caller) {
         h.seedAttestation(fresh, { status: 'ok', payload: '200', providerId: 'http_get' });
         assert.ok(call(h, 'onPrice', [fresh]).success);
         const third = call(h, 'requestPrice', [URL], 'stranger').result;
+        h.seedAttestation(third, { status: 'ok', payload: '300', providerId: 'http_get' });
         assert.strictEqual(h.state(ADDR, 'pending'), third);
         const replay = call(h, 'onPrice', [old], 'stranger');
-        assert.ok(replay.success, replay.error);
-        assert.strictEqual(h.state(ADDR, 'price'), '100');
+        assert.strictEqual(replay.success, false);
+        assert.match(replay.error, /not the pending request/);
+        assert.strictEqual(h.state(ADDR, 'price'), '200');
+        assert.strictEqual(h.state(ADDR, 'pending'), third);
+        assert.ok(call(h, 'onPrice', [third]).success);
+        assert.strictEqual(h.state(ADDR, 'price'), '300');
         assert.strictEqual(h.state(ADDR, 'pending'), null);
     });
 

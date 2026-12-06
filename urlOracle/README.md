@@ -21,7 +21,7 @@ determinism is preserved.
 | Method | Who | Effect |
 |---|---|---|
 | `requestPrice(url)` | anyone | Emits an `http_get` attestation request (`redundancy: 1`, `deadlineBlocks: 10`), stores the pending `request_id`, returns it. |
-| `onPrice(request_id)` | indexer callback | Reads the settled response; requires `status === 'ok'`; commits `resp.payload` to the `price` state key. |
+| `onPrice(request_id)` | indexer callback | Requires the current pending request and `status === 'ok'`; commits `resp.payload` to the `price` state key. |
 | `price()` | anyone | Read-only: the last settled value. |
 
 ## Usage
@@ -42,6 +42,9 @@ EXECUTE(contract, "price")   # read the committed body
   a caller cannot supply the payload. A `request_id` with no settled
   response reverts (`no response yet`), and a failed/disputed attestation
   reverts on the status check.
+- **A replayed response.** `onPrice` requires `request_id` to equal the current
+  pending request before reading or committing its settled response. A replay
+  cannot overwrite `price` or clear a newer request.
 - **Provider lies about the body.** With `redundancy: 1` a single provider is
   trusted; raise `redundancy` so N providers must agree before the response
   settles. Volatile URLs (per-request timestamps, load balancers returning
@@ -52,11 +55,6 @@ EXECUTE(contract, "price")   # read the committed body
 
 ## Known limitations (this is a teaching example)
 
-- **Callback is not pinned to the pending request.** `onPrice` accepts any
-  `request_id` with a settled `ok` response for this contract, so an old
-  settled request could be replayed to overwrite `price` with a stale (but
-  genuine, unforgeable) value. A production fork should require
-  `request_id === state.get('pending')` before committing.
 - **No access control on `requestPrice`.** Anyone can point the contract at
   any URL. A production fork would restrict the caller or fix the URL at
   deploy time.
