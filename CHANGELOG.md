@@ -13,6 +13,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 - escrow and escrowDelivery `initialize()` now reject an `amount` that is not a plain decimal string, because an exponent or signed form could never be matched by a deposit.
+- englishAuction is labeled NOT FOR VALUE because stray deposits can inflate the next successful bid (finding 21336), which cannot be fixed until the VM exposes deposit provenance.
 
 ### Fixed
 - treasury bounds proposal state to 64 live records and a fixed terminal archive, limits one proposer to 16 live records, and reclaims abandoned proposals after the configured execution window so proposal traffic cannot permanently exhaust the contract key cap.

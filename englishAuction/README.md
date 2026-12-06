@@ -1,5 +1,10 @@
 # English Auction
 
+> **NOT FOR VALUE:** This release is affected by finding 21336. Any account can
+> make a stray bid-token deposit that the next successful `bid()` counts toward
+> that bidder's bid, because the contract sees only its aggregate balance. A fix
+> requires the VM to expose deposit provenance.
+
 An ascending-bid auction. A seller locks an item; bidders compete, each new bid
 must beat the last, and the moment a bid is topped its owner is refunded -
 immediately, in the same transaction that topped it. After a deadline, anyone
