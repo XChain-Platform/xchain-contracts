@@ -87,7 +87,6 @@ function settleTests() {
         assertSuccess(r);
         assertBalance(h.ledger, SELLER, TICK, '200');
     });
-
 }
 
 function timeoutTests() {
@@ -213,8 +212,29 @@ function cancelTests() {
 }
 
 function attackTests() {
+    attackDeploymentTests();
     attackFundingTests();
     attackSettlementTests();
+}
+
+function attackDeploymentTests() {
+    it('refuses deploys where buyer, seller, and arbiter are not distinct', async function () {
+        const roleCollisions = [
+            [BUYER, BUYER, ARBITER],
+            [BUYER, SELLER, BUYER],
+            [BUYER, SELLER, SELLER]
+        ];
+
+        for (const roles of roleCollisions) {
+            const bad = new E2EHarness(XChainVM);
+            bad.seedBalance(BUYER, 'XCHAIN', '1000000');
+            const r = await bad.deploy({
+                code: CODE, deployer: BUYER, contractAddress: ADDR,
+                params: roles.concat([TICK, '200', '3'])
+            });
+            assert.strictEqual(r.success, false, `role collision ${roles.join('/')} must not deploy`);
+        }
+    });
 }
 
 function attackFundingTests() {
@@ -376,6 +396,5 @@ function dustAmountDeployTests() {
 
     describe('deploy-time amount check is exact (no mathjs tolerance)', dustAmountDeployTests);
 });
-
 // Seeded invariant suite on the in-process harness (runs without the VM sibling).
 require('./escrow_test/invariants');

@@ -68,7 +68,7 @@ module.exports = {
     meta: {
         name:        'Escrow',
         description: 'Two-party escrow with an arbiter: a buyer deposits tokens for a seller, and the funds are released, refunded, or reclaimed after a deadline only on an authorized instruction from the buyer, the seller, or the arbiter.',
-        version:     '1.5.1'
+        version:     '1.5.2'
     },
 
     // Self-declared display metadata for wallets/explorers (spec:
@@ -104,6 +104,8 @@ module.exports = {
         var deadlineBlocks = xchain.getInputParam(5);
 
         xchain.require(buyer && seller && arbiter, 'buyer, seller, arbiter required');
+        xchain.require(buyer !== seller && buyer !== arbiter && seller !== arbiter,
+            'buyer, seller, arbiter must be distinct');
         xchain.require(tick, 'tick required');
         requirePlainDecimal(xchain, amount, 'amount');
         // Exact sign test: a tolerant gt reads one 18-decimal base unit as zero.
