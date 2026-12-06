@@ -14,6 +14,7 @@ const path = require('path');
 const registerAbiTests = require('./amm_test/abi');
 const registerExactCustodyTests = require('./amm_test/exact_custody');
 const registerMintLockTests = require('./amm_test/mint_lock');
+const registerPrecisionCycleTest = require('./amm_test/precision_cycle');
 
 const VM_DIR = path.join(__dirname, '..', '..', 'xchain-vm');
 const INDEXER_DIR = path.join(__dirname, '..', '..', 'xchain-indexer');
@@ -303,6 +304,9 @@ function swapEdges() {
     });
 }
 function precisionTests() {
+    registerPrecisionCycleTest({ LP1, ADDR, LP, assert, assertSuccess, bn, norm, math,
+        deploy, addLiq, emitted, reserves, getHarness: () => h });
+
     it('quantises totalShares to the LP grid so the last LP drains all but the locked minimum', async function () {
         await deploy();
         // sqrt(1000 * 3000) = 1732.05080756887... : off the 8-dp grid.

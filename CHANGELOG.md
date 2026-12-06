@@ -16,6 +16,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - englishAuction is labeled NOT FOR VALUE because stray deposits can inflate the next successful bid (finding 21336), which cannot be fixed until the VM exposes deposit provenance.
 
 ### Fixed
+- amm's removeLiquidity floors deposited LP shares to the 8-decimal LP grid, so pool state matches the LP the ledger holds.
 - treasury bounds proposal state to 64 live records and a fixed terminal archive, limits one proposer to 16 live records, and reclaims abandoned proposals after the configured execution window so proposal traffic cannot permanently exhaust the contract key cap.
 - crowdsale reads its sale-token grid through one checked helper, so corrupt persisted decimals cannot silently change buy or claim rounding.
 - vesting's `claim()` and `revoke()` payout guards now test the floored amount exactly instead of through the tolerant `math.gt`, so a real sub-tolerance payout is no longer refused as nothing to pay.
