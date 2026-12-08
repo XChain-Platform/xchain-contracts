@@ -42,10 +42,9 @@
 // A BATCH is NOT atomic, so a rejected bid's DEPOSIT is not rolled back (README,
 // "A rejected bid's DEPOSIT is not rolled back", and the test that pins it).
 //
-// bid() never trusts a caller-supplied amount. Every out-bid deposit is refunded
-// in the execution that supersedes it, so the bidTick balance always equals the
-// high bid and a new bid's size is the growth past it (balance - highBid), the
-// delta-accounting idiom crowdsale uses for buy().
+// bid() never trusts a caller-supplied amount. After transaction payment
+// activation it reads only valid deposits this caller made to this contract
+// earlier in the same transaction; unrelated custody never counts as a bid.
 // ---------------------------------------------------------------------------
 
 // Sanity ceiling for the deadline constructor term, not a protocol limit:
@@ -91,7 +90,7 @@ module.exports = {
     meta: {
         name:        'English Auction',
         description: 'Ascending-bid auction: each new bid must strictly exceed the current high bid and refunds the bidder it topped in the same execution, and after the deadline anyone can settle the item to the high bidder and the winning bid to the seller. Not for value: see README (21336).',
-        version:     '1.7.2'
+        version:     '1.8.0'
     },
 
     // Self-declared display metadata for wallets/explorers (spec:
@@ -199,18 +198,19 @@ module.exports = {
         var caller = xchain.getSourceAddress();
         requirePayableAddress(xchain, caller, 'bidder');
         var prevBidder = xchain.state.get('highBidder');
-        // Deliberately simple: an existing leader cannot raise their own bid,
-        // because doing so would refund-then-replace their own stake with just
-        // the marginal deposit (the delta-accounting below only ever measures
-        // growth since the last bid, not a running total per bidder). Forcing a
-        // fresh address for every raise keeps that accounting exact. See the
-        // README's "Known limitations".
+        // Keep every accepted bid associated with a fresh leader. A rejected
+        // self-raise still strands its preceding DEPOSIT because BATCH sub-actions
+        // settle independently; see the README's "Known limitations".
         xchain.require(caller !== prevBidder, 'you are already the high bidder');
 
         var bidTick  = xchain.state.get('bidTick');
         var held     = xchain.math.add(xchain.getBalance(xchain.getContractAddress(), bidTick) || '0', '0');
         var highBid  = xchain.state.get('highBid');
-        var newBid   = xchain.math.subtract(held, highBid);
+        // After TRANSACTION_PAYMENT_ACTIVATION, use only what this caller paid to this
+        // contract earlier in the transaction; fallback preserves pre-activation execution.
+        var newBid   = typeof xchain.getTransactionPayment === 'function'
+            ? (xchain.getTransactionPayment(bidTick) || '0')
+            : xchain.math.subtract(held, highBid);
 
         // Exact, because gt reads any amount <= 1e-15 as zero: a dust deposit on an
         // 18-decimal tick must reach the reserve check and be refused there by name.

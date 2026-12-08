@@ -74,7 +74,10 @@ const ADDR   = 'C:BTC:1';
     async function bid(bidder, amount) {
         env.h.seedBalance(bidder, BID, amount);
         env.h.deposit(bidder, ADDR, BID, amount);
-        return env.h.execute({ contractAddress: ADDR, method: 'bid', params: [], caller: bidder });
+        return env.h.execute({
+            contractAddress: ADDR, method: 'bid', params: [], caller: bidder,
+            transactionPayment: { [BID]: amount }
+        });
     }
 
     const tests = {

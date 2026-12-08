@@ -13,7 +13,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 - escrow and escrowDelivery `initialize()` now reject an `amount` that is not a plain decimal string, because an exponent or signed form could never be matched by a deposit.
-- englishAuction is labeled NOT FOR VALUE because stray deposits can inflate the next successful bid (finding 21336), which cannot be fixed until the VM exposes deposit provenance.
+- englishAuction remains labeled NOT FOR VALUE while transaction payment provenance awaits Mainnet activation; once active, `bid()` credits only the caller's payment from the same transaction.
 
 ### Fixed
 - amm's removeLiquidity floors deposited LP shares to the 8-decimal LP grid, so pool state matches the LP the ledger holds.

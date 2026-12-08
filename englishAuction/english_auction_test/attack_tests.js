@@ -97,23 +97,20 @@ function registerSelfRaiseAndDeadlineTests(tests) {
         assertReverted(await bid('alice', '100'), 'already the high bidder');
     });
 
-    // Pins the documented COST of the no-self-raise rule (README, "A rejected
-    // bid's DEPOSIT is not rolled back"). BATCH is not all-or-nothing, so the
-    // top-up behind a reverting bid() settles anyway and the delta accounting
-    // hands it to the NEXT bidder. A future change that refunds or credits it
-    // instead must rewrite this test together with that README entry, not
-    // delete it.
-    it('a rejected bid strands its batched DEPOSIT, and the next bidder inherits it', async function () {
+    // BATCH is not all-or-nothing, so the top-up behind a reverting bid()
+    // settles anyway. Transaction payment attribution prevents the next bidder
+    // from inheriting it, but no contract method can return the stranded amount.
+    it('a rejected bid strands its batched DEPOSIT without crediting the next bidder', async function () {
         await deployAuction();
         await depositAndFund();
         await bid('alice', '50');
         assertReverted(await bid('alice', '100'), 'already the high bidder');
         assertContractBalance(env.h.ledger, ADDR, BID, '150');   // alice's 100 settled anyway
 
-        // bob deposits 10 and is credited 110: alice's stranded top-up plus his own.
-        assertSuccess(await bid('bob', '10'));
+        assertReverted(await bid('bob', '10'), 'bid below the minimum');
+        assertSuccess(await bid('bob', '60'));
         assertContractState(env.h.ledger, ADDR, 'highBidder', 'bob');
-        assertContractState(env.h.ledger, ADDR, 'highBid', '110');
+        assertContractState(env.h.ledger, ADDR, 'highBid', '60');
         assertBalance(env.h.ledger, 'alice', BID, '50');         // her 50 stake back, never the 100
     });
 

@@ -1,9 +1,8 @@
 # English Auction
 
-> **NOT FOR VALUE:** This release is affected by finding 21336. Any account can
-> make a stray bid-token deposit that the next successful `bid()` counts toward
-> that bidder's bid, because the contract sees only its aggregate balance. A fix
-> requires the VM to expose deposit provenance.
+> **NOT FOR VALUE:** `bid()` now uses transaction payment provenance, but its
+> Mainnet activation is intentionally parked at a future placeholder. Keep this
+> label until Mainnet sets the coordinated height and the template is cleared.
 
 An ascending-bid auction. A seller locks an item; bidders compete, each new bid
 must beat the last, and the moment a bid is topped its owner is refunded -
@@ -12,8 +11,7 @@ can settle: the item goes to the winner and the winning bid goes to the seller.
 
 This is the custody model applied to a *contest* instead of a single hand-off -
 read `escrow` first if you haven't; this template reuses its funding pattern and
-its deadline-anchored-at-fund idiom, and adds the crowdsale template's
-delta-accounting trick to safely track a repeatedly-refilled balance.
+its deadline-anchored-at-fund idiom.
 
 ## The custody model (the one thing to understand first)
 
@@ -26,14 +24,12 @@ BATCH( DEPOSIT(auction, ITEM_TICK, 10), EXECUTE(auction, "fund") )
 BATCH( DEPOSIT(auction, BID_TICK, 80),  EXECUTE(auction, "bid")  )
 ```
 
-The contract **never trusts a caller-supplied amount**. Because every out-bid
-deposit is refunded within the same execution that supersedes it, the
-contract's `bidTick` balance right after each successful bid is exactly the
-current high bid - so a new bid's size is read as *the growth in that balance
-since the last bid* (`held - highBid`), not a separately-passed parameter. A
-stray DEPOSIT that arrives between bids sits on top of that balance until the
-next successful bid absorbs it (see "A rejected bid's DEPOSIT is not rolled
-back" below).
+The contract **never trusts a caller-supplied amount**. At activation the VM
+reports only valid deposits made by this caller to this contract earlier in the
+same transaction. `bid()` credits that payment, so an unrelated deposit or a
+rejected bidder's stranded deposit never inflates a later bid. Before activation
+the accessor is absent and historical execution retains the old balance-delta
+rule.
 
 The two commands still settle independently: a `BATCH` is **not** atomic, so an
 `EXECUTE` that fails does not undo the `DEPOSIT` before it. See "A rejected bid's
@@ -83,8 +79,8 @@ await sdk.contracts.execute({ contractActionIndex: auctionIndex, method: 'settle
 - **Unpayable bidder or seller.** Deploy rejects a contract-derived seller and
   `bid()` rejects a contract caller. Such addresses contain `:` and cannot be a
   SEND destination, so storing one would make refunds or settlement revert.
-- **Bid that doesn't actually beat the leader.** `bid()` requires the deposit
-  delta to be at least `minBid` and strictly greater than the current
+- **Bid that doesn't actually beat the leader.** `bid()` requires the calling
+  transaction's payment to be at least `minBid` and strictly greater than the current
   `highBid`.
 - **Front-run/underbid griefing.** Every bid that gets superseded is refunded
   in the *same* execution that supersedes it - a bidder is never at risk of
@@ -112,19 +108,12 @@ await sdk.contracts.execute({ contractActionIndex: auctionIndex, method: 'settle
   by the current leader - the DEPOSIT batched ahead of it has already settled
   and stays in the contract's `bidTick` custody. It is **not recoverable by its
   sender**, and no method returns it: `settle()` pays the seller exactly the
-  stored `highBid`, and `cancel()` returns only the item. Where it ends up:
-  - **A later bid succeeds.** The delta-accounting credits the stray to the
-    *next* successful bidder as part of their bid. It travels with that bid, so
-    it goes back to that bidder if they are outbid, and reaches the seller only
-    if that bid wins.
-  - **No later bid succeeds.** The stray is stuck in the contract for good. That
-    covers a DEPOSIT sent after the deadline or once the auction is `SOLD`,
-    `UNSOLD` or `CANCELLED`, a stray followed by an `UNSOLD` settle or by the
-    seller's `cancel()`, and any `bidTick` deposited after the last successful
-    bid.
-  - **A bid made before `fund()`.** It reverts as not `ACTIVE`, but its DEPOSIT
-    is absorbed by the first successful bid once the seller funds; it is lost
-    only if the seller cancels instead.
+  stored `highBid`, and `cancel()` returns only the item. The stray is stuck in
+  the contract for good and is never credited to a later bidder. That covers a
+  DEPOSIT sent after the deadline or once the auction is `SOLD`, `UNSOLD` or
+  `CANCELLED`, a stray followed by an `UNSOLD` settle or by the seller's
+  `cancel()`, any `bidTick` deposited after the last successful bid, and a bid
+  made before `fund()` whether the seller later funds or cancels.
 
   Same footgun the `cardDispenser` and `dutchAuction` templates document. Before
   batching a DEPOSIT behind `bid()`, read `info()` and check that the status is
@@ -134,12 +123,8 @@ await sdk.contracts.execute({ contractActionIndex: auctionIndex, method: 'settle
 ## Known limitations (by design, for a teaching baseline)
 
 - **A leader cannot raise their own bid.** `bid()` rejects a bid from the
-  current `highBidder`. This is deliberate: the delta-accounting only ever
-  measures balance growth *since the last bid*, not a running total per
-  bidder, so a self-raise would refund-then-replace the leader's existing
-  stake with just the marginal top-up, silently shrinking their real bid. If
-  you need self-raises, track a per-bidder cumulative stake in state instead
-  of relying on the shared-balance delta. **The cost of that choice:** a leader
+  current `highBidder`; raises must come from a fresh address. **The cost of
+  that choice:** a leader
   who tries anyway loses the top-up, because the self-raise reverts while its
   batched DEPOSIT does not (see "A rejected bid's DEPOSIT is not rolled back"
   above). Raise from a fresh address, or fork this template with per-bidder
