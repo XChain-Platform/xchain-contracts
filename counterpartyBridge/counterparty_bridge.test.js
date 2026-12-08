@@ -24,6 +24,7 @@ const registerQuantityParseTests = require('./counterparty_bridge_test/quantity_
 const registerDeployValidationTests = require('./counterparty_bridge_test/deploy_validation_tests');
 const registerKeyLimitTests = require('./counterparty_bridge_test/key_limit_tests');
 const registerKeyCapacityTests = require('./counterparty_bridge_test/key_capacity_tests');
+const registerBurnFloodTests = require('./counterparty_bridge_test/burn_flood_tests');
 
 const VM_DIR = path.join(__dirname, '..', '..', 'xchain-vm');
 let XChainVM, E2EHarness, assertSuccess, assertReverted, assertEmittedActions, assertContractState;
@@ -139,4 +140,5 @@ function buildContext() {
     registerDeployValidationTests(context);
     registerKeyLimitTests(context);
     registerKeyCapacityTests(context);
+    registerBurnFloodTests(context);
 });

@@ -20,20 +20,17 @@
 //
 // ---------------------------------------------------------------------------
 // WHAT THIS IS
-//
 // A burn-to-mint bridge for a single Counterparty asset. Counterparty balances
 // are computed by Counterparty nodes from data embedded in ordinary Bitcoin
 // transactions, so the VM sandbox cannot see them, and validators need not
 // agree on a third-party indexer's reading. Like `urlOracle`, this bridge asks
 // the network to GET tokenscan.io's public "sends" API
 // (https://tokenscan.io/api#sends) and anchors the agreed response on-chain.
-//
 // The bridge is genuinely 1:1, not a snapshot: minting is gated on the holder
 // having sent `cpAsset` to a well-known unspendable "burn" address
 // (BURN_ADDRESS below). The asset is gone the moment the burn confirms, so a
 // holder cannot claim and also keep or sell it, which a balance snapshot can
 // never rule out.
-//
 //   1. requestClaim() -> the caller asks the network to list every "Send"
 //      Counterparty transaction that has ever landed on BURN_ADDRESS. Emits
 //      an ATTEST http_get request, remembers its request_id.
@@ -44,17 +41,14 @@
 //      credited is summed and sent from custody in one shot, and each
 //      `tx_hash` is marked credited (the nullifier is keyed by burn, not by
 //      address, so an address can burn and claim again later).
-//
 // CUSTODY MODEL: an XChain MINT is not issuer-gated (any address may MINT a
 // tick that sets no LOCK_MINT or allow list), so the deploy pre-mints the
 // whole maxSupply into this contract with LOCK_MINT and LOCK_MINT_SUPPLY set,
 // and claims are paid by SEND. No outside MINT can then create unbacked
 // supply or fill the cap ahead of a real claimant. (Owner WITHDRAW of this
 // custody is the remaining trust edge; see "Known limitations" in the README.)
-//
 // The holder's Bitcoin address IS the caller's XChain address on that chain, so no
 // registration step is needed: the address that burned the asset is the one paid.
-//
 // SCOPE: ONE Counterparty asset to ONE XChain tick per deploy. See "Known
 // limitations" in the README, especially on BURN_ADDRESS being shared industry-wide.
 // ---------------------------------------------------------------------------
@@ -67,6 +61,9 @@ var BURN_ADDRESS = '1BitcoinEaterAddressDontSendf59kuE';
 // state budget. These ceilings leave room for fixed configuration keys.
 var MAX_CREDIT_KEYS = 9000;
 var MAX_PENDING = 900;
+// Highest history page requestClaim() may ask for. A claimant walks the shared burn
+// address history page by page, so no flood of other senders' burns can hide a burn.
+var MAX_PAGE = 100000;
 // Longest feed quantity read: a real one is about 20 characters, and the VM math
 // layer refuses operands over 256, so a longer zero-padded row would revert onClaim().
 var MAX_QUANTITY_CHARS = 64;
@@ -90,6 +87,17 @@ function isPlainDecimal(value) {
         }
     }
     return true;
+}
+
+// True only for a plain positive decimal integer without a leading zero, at most MAX_PAGE.
+function isPageNumber(value) {
+    var s = String(value);
+    if (s.length === 0 || s.length > 6 || s.charAt(0) === '0') return false;
+    for (var i = 0; i < s.length; i++) {
+        var c = s.charAt(i);
+        if (c < '0' || c > '9') return false;
+    }
+    return parseInt(s, 10) <= MAX_PAGE;
 }
 
 function isHexTxHash(value) {
@@ -148,16 +156,11 @@ function extractBurnSends(payload, asset, source) {
     var out = [];
     for (var i = 0; i < parsed.data.length; i++) {
         var row = parsed.data[i];
-        // `quantity` is third-party text handed to floorToDecimals, which presupposes
-        // fixed notation: fed '1.23456789e2' it returns '1.23456789' for 123.456789 and
-        // silently credits 1% of the burn. Only a JSON string is taken, since JSON.parse
-        // already rounded a JSON number to a double, and only up to MAX_QUANTITY_CHARS.
-        // `tx_hash` becomes a state key, so only 64 hex characters are taken, lowercased
-        // so one burn has one nullifier; anything else could make the key write throw.
-        // Bad rows are DROPPED rather than reverting onClaim(): a revert restores
-        // `pending:` and wedges the address out of requestClaim(). A dropped row stays
-        // unmarked, so the burn is claimable on a later well-formed response, the same
-        // fail-soft contract as malformed JSON.
+        // `quantity` is third-party text for floorToDecimals, which presupposes fixed notation: '1.23456789e2'
+        // would silently credit 1% of the burn. Only a JSON string up to MAX_QUANTITY_CHARS is taken.
+        // `tx_hash` becomes a state key, so only 64 hex characters are taken, lowercased (one nullifier per burn).
+        // Bad rows are DROPPED, not reverted: a revert restores `pending:` and wedges the address out of
+        // requestClaim(). A dropped row stays unmarked, so it is claimable on a later well-formed response.
         if (row && row.asset === asset && row.source === source && row.status === 'valid'
             && isHexTxHash(row.tx_hash)
             && typeof row.quantity === 'string'
@@ -230,11 +233,11 @@ module.exports = {
     meta: {
         name:        'Counterparty Bridge',
         description: 'Burn-to-mint bridge for a single Counterparty asset: a holder burns the asset to a well-known unspendable address, an off-chain attestation of the tokenscan.io sends API confirms the burn, and the contract then sends the migrated tokens one for one from a supply pre-minted into its own custody with public MINT locked.',
-        version:     '1.6.0'
+        version:     '1.7.0'
     },
 
     abi: { version: 1, methods: {
-        requestClaim: { summary: 'Ask the network to check for new burns of cpAsset the caller sent to BURN_ADDRESS', params: [] },
+        requestClaim: { summary: 'Ask the network to check one page (default 1, 15 rows, newest first) of the burn address history for new burns of cpAsset the caller sent; pass a later page when other senders have pushed a burn past page 1', params: [ { name: 'page', type: 'string', optional: true } ] },
         // onClaim's first four params are the indexer's fixed attestation preamble
         // (attest/index.js injectCallbackExecute); requestClaim() appends [caller], so the
         // credited address is slot 4 and the whole list is machine-supplied.
@@ -244,11 +247,8 @@ module.exports = {
         info:         { summary: 'Read the bridge configuration and progress', params: [], view: true }
     } },
 
-    // initialize(cpAsset, xchainTick, maxSupply, decimals)
-    // Issues xchainTick capped at maxSupply: set it to cpAsset's total supply so
-    // the bridge never pays out more than exists Counterparty-side. decimals must
-    // match how the sends API reports `quantity` (8 divisible, 0 indivisible; see
-    // /api/asset/{asset}) so claimed amounts land on the tick's real grid.
+    // initialize(cpAsset, xchainTick, maxSupply, decimals): issues xchainTick capped at maxSupply (set it to cpAsset's total supply).
+    // decimals must match how the sends API reports `quantity` (8 divisible, 0 indivisible; see /api/asset/{asset}).
     initialize: function (xchain) {
         // EXECUTE can name any export; xchainTick is set only here, so a rerun is refused.
         xchain.require(xchain.state.get('xchainTick') === null, 'already initialized');
@@ -304,12 +304,12 @@ module.exports = {
         xchain.require(pendingCount < MAX_PENDING,
             'too many claim checks in flight; retry later');
 
-        // tokenscan.io has no source+asset filter: it pages every Send to
-        // BURN_ADDRESS across all assets and senders. The page limit is bounded
-        // by the on-chain attestation payload cap (8192 bytes of ACTION data at
-        // ~200-250 bytes a row), not chosen for headroom; see README "Known
-        // limitations" for what that costs as traffic to the shared address grows.
-        var url = 'https://cp20.tokenscan.io/api/sends/' + BURN_ADDRESS + '/1/15';
+        // tokenscan.io has no source+asset filter, so every Send to BURN_ADDRESS is paged; the page is bounded by the 8192-byte attestation cap.
+        // The optional page param (default 1) walks past a flood; each burn is nullified by tx_hash, so any page is safe (21334).
+        var pageParam = xchain.getInputParam(0);
+        var page = (pageParam === null || pageParam === undefined) ? '1' : String(pageParam);
+        xchain.require(isPageNumber(page), 'page must be a plain integer from 1 to ' + MAX_PAGE);
+        var url = 'https://cp20.tokenscan.io/api/sends/' + BURN_ADDRESS + '/' + page + '/15';
 
         var requestId = xchain.attestation.request('http_get', url, 'onClaim', [caller],
             { redundancy: 3, deadlineBlocks: 20 });
@@ -334,10 +334,8 @@ module.exports = {
         xchain.require(requestId === xchain.state.get('pending:' + address),
             'not the outstanding claim request for this address');
 
-        // An expired request has no readable row and must settle, not revert (a
-        // revert keeps pending and wedges requestClaim). Param 2 is trusted only
-        // on the framework's own callback (SOURCE is this contract): anyone may
-        // relay an attested response, but a forged 'expired' must not cancel.
+        // An expired request has no readable row and must settle, not revert (a revert keeps pending and wedges requestClaim).
+        // Param 2 is trusted only on the framework's own callback (SOURCE is this contract); a forged 'expired' must not cancel.
         var resp = xchain.attestation.getResponse(requestId);
         var expired = resp === null && xchain.getInputParam(2) !== 'ok' &&
             xchain.getSourceAddress() === xchain.getContractAddress();
