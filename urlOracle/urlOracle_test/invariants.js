@@ -143,6 +143,18 @@ function assertCallbackOutcome(h, id, r, seed, priceBefore, pendingBefore) {
         assert.match(call(h, 'requestPrice', [{ toString: () => URL }]).error, /url required/);
     });
 
+    it('requestPrice accepts HTTPS only and emits nothing for other schemes', function () {
+        const h = setup();
+        for (const url of ['http://host/x', 'file:///etc/passwd', 'ftp://host/x',
+                           'data:text/plain,x', '//host/x', 'httpsx://host/x']) {
+            const r = call(h, 'requestPrice', [url]);
+            assert.strictEqual(r.success, false, url);
+            assert.match(r.error, /https URL required/);
+            assert.strictEqual(r.actions.length, 0);
+        }
+        assert.ok(call(h, 'requestPrice', ['HTTPS://host/x']).success);
+    });
+
     it('a failed attestation reverts and leaves pending set for a later request', function () {
         const h = setup();
         const id = call(h, 'requestPrice', [URL]).result;

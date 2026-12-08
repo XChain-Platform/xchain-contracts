@@ -16,6 +16,7 @@
 const assert = require('assert');
 const fs = require('fs');
 const path = require('path');
+const registerIdentityValidationTests = require('./escrow_test/deploy_identity_validation');
 
 const VM_DIR = path.join(__dirname, '..', '..', 'xchain-vm');
 let XChainVM, E2EHarness, assertSuccess, assertReverted, assertEmittedActions,
@@ -383,7 +384,6 @@ function dustAmountDeployTests() {
         settleTests();
         timeoutTests();
     });
-
     // The custody check is exact: a tolerant gte admits up to 1e-12 relative short,
     // which on a 1,000,000 amount is 100 base units the payee would never receive.
     describe('fund() custody check is exact (no mathjs tolerance)', custodyTests);
@@ -393,7 +393,7 @@ function dustAmountDeployTests() {
     describe('attacks we considered', attackTests);
 
     describe('deploy-time validation', deployValidationTests);
-
+    registerIdentityValidationTests({ XChainVM, E2EHarness, assert, BUYER, SELLER, ARBITER, TICK, CODE });
     describe('deploy-time amount check is exact (no mathjs tolerance)', dustAmountDeployTests);
 });
 // Seeded invariant suite on the in-process harness (runs without the VM sibling).

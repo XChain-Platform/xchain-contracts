@@ -20,7 +20,7 @@ determinism is preserved.
 
 | Method | Who | Effect |
 |---|---|---|
-| `requestPrice(url)` | anyone | Emits an `http_get` attestation request (`redundancy: 1`, `deadlineBlocks: 10`), stores the pending `request_id`, returns it. |
+| `requestPrice(url)` | anyone | Requires an `https://` URL, emits an `http_get` attestation request (`redundancy: 1`, `deadlineBlocks: 10`), stores the pending `request_id`, and returns it. |
 | `onPrice(request_id)` | indexer callback | Requires the current pending request and `status === 'ok'`; commits `resp.payload` to the `price` state key. |
 | `price()` | anyone | Read-only: the last settled value. |
 
@@ -45,6 +45,9 @@ EXECUTE(contract, "price")   # read the committed body
 - **A replayed response.** `onPrice` requires `request_id` to equal the current
   pending request before reading or committing its settled response. A replay
   cannot overwrite `price` or clear a newer request.
+- **Unsafe URL scheme.** `requestPrice` rejects every scheme except HTTPS before
+  it emits an attestation request, so provider-side fetches cannot be directed
+  through `file:`, plain HTTP, or another non-HTTPS protocol.
 - **Provider lies about the body.** With `redundancy: 1` a single provider is
   trusted; raise `redundancy` so N providers must agree before the response
   settles. Volatile URLs (per-request timestamps, load balancers returning
@@ -56,7 +59,7 @@ EXECUTE(contract, "price")   # read the committed body
 ## Known limitations (this is a teaching example)
 
 - **No access control on `requestPrice`.** Anyone can point the contract at
-  any URL. A production fork would restrict the caller or fix the URL at
+  any HTTPS URL. A production fork would restrict the caller or fix the URL at
   deploy time.
 
 ## Tests

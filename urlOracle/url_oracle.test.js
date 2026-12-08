@@ -153,6 +153,23 @@ function registerRequestPrice() {
             assert.strictEqual(result.success, false);
             assert.match(String(result.error), /url required/);
         });
+
+        it('refuses every non-HTTPS URL before emitting an attestation request', async function () {
+            const unsafe = [
+                'http://example.com/price',
+                'file:///etc/passwd',
+                'ftp://example.com/price',
+                'data:text/plain,100',
+                '//example.com/price',
+                'httpsx://example.com/price'
+            ];
+            for (const url of unsafe) {
+                const result = await vm.execute(baseExecOpts({ method: 'requestPrice', params: [url] }));
+                assert.strictEqual(result.success, false, url + ' must be refused');
+                assert.match(String(result.error), /https URL required/);
+                assert.strictEqual(result.emittedActions.length, 0);
+            }
+        });
     });
 }
 

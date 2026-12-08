@@ -26,7 +26,7 @@
 // Document the remaining deliberate omission here because `scaffold` copies only this source.
 //
 //   - No access control on `requestPrice`. Anyone can point the contract at any
-//     URL. A production fork should restrict the caller, or fix the URL at
+//     HTTPS URL. A production fork should restrict the caller, or fix the URL at
 //     deploy time.
 
 module.exports = {
@@ -37,7 +37,7 @@ module.exports = {
     meta: {
         name:        'URL Oracle',
         description: 'Teaching example of reading off-chain HTTP data on chain: it emits an ATTEST http_get request for a URL and stores the price the network agrees on in its callback, while leaving the requester unrestricted so a fork sees the access control it must add.',
-        version:     '1.0.2'
+        version:     '1.0.3'
     },
 
     // Self-declared display metadata for wallets/explorers (spec:
@@ -57,6 +57,8 @@ module.exports = {
     requestPrice: function (xchain) {
         var url = xchain.getInputParam(0);
         xchain.require(typeof url === 'string' && url.length > 0, 'url required');
+        xchain.require(url.substring(0, 8).toLowerCase() === 'https://',
+            'https URL required');
 
         var requestId = xchain.attestation.request(
             'http_get',          // providerId: the HTTP GET attestation provider
