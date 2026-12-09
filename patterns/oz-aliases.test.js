@@ -87,6 +87,25 @@ describe('oz-aliases.json integrity', function () {
 
 });
 
+describe('oz-aliases.json Address presence contract', function () {
+
+    it('labels requireAddress as presence-only and points recipients to the shape guard', function () {
+        const row = ALIASES.aliases.find(a => a.oz === 'Address');
+        assert.ok(row, 'oz-aliases.json has no Address alias');
+        assert.match(row.note, /presence-only/i);
+        assert.match(row.note, /does not validate address format/i);
+        assert.match(row.note, /treasury\.js requireRecipientShape/);
+
+        const source = fs.readFileSync(path.join(DIR, 'validation.js'), 'utf8');
+        assert.match(source, /Require presence only: accept any non-empty string without validating address format\./);
+        assert.match(source, /Follow treasury\.js requireRecipientShape when a SEND recipient needs a shape check\./);
+
+        const readme = fs.readFileSync(path.join(DIR, 'README.md'), 'utf8');
+        assert.match(readme, /`Address` \| `requireAddress` \(presence only; no format validation\)/);
+    });
+
+});
+
 // A row's helpers can call helpers defined in OTHER pattern files, and a single-file
 // paste of the row alone then throws a ReferenceError at run time. Derive those calls.
 describe('oz-aliases.json cross-file requires', function () {

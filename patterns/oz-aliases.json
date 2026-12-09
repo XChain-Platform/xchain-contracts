@@ -55,7 +55,7 @@
       "oz": "Address",
       "file": "validation.js",
       "helpers": ["requireAddress"],
-      "note": "requireAddress(xchain, v, name) validates a non-empty address string up front."
+      "note": "requireAddress(xchain, v, name) is a presence-only check: it accepts any non-empty string and does not validate address format. For SEND recipients that need a shape check, follow treasury.js requireRecipientShape."
     },
     {
       "oz": "ERC20",

@@ -117,7 +117,7 @@ module.exports = {
     meta: {
         name:        'Stable Vault',
         description: 'Over-collateralized single-collateral stablecoin engine: vault owners borrow from a pre-minted, mint-locked stable inventory against deposited collateral while they stay above the minimum ratio at the oracle price, and anyone may liquidate a vault that falls below it for a bonus; it is a teaching template, not a production-grade stablecoin.',
-        version:     '2.1.0'
+        version:     '2.2.0'
     },
 
     // Self-declared display metadata for wallets/explorers (spec:
@@ -571,7 +571,7 @@ function requireIntInRange(xchain, v, min, max, name) {
     }
     xchain.require(ok, msg);
     var n = parseInt(s, 10);
-    xchain.require(n >= min && n <= max, msg);
+    xchain.require(min >= -9007199254740991 && max <= 9007199254740991 && n >= min && n <= max, msg);
 }
 
 // Truncate a fixed-notation decimal string DOWN to `decimals` fraction digits.

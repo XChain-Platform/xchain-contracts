@@ -15,7 +15,8 @@
 //     requireIntInRange(xchain, deadline, 1, 1000000, 'deadlineBlocks');
 //   }
 
-// Throw unless `v` is a non-empty string (addresses, ticks, ids).
+// Require presence only: accept any non-empty string without validating address format.
+// Follow treasury.js requireRecipientShape when a SEND recipient needs a shape check.
 function requireAddress(xchain, v, name) {
     xchain.require(typeof v === 'string' && v.length > 0, name + ' is required');
 }
@@ -141,6 +142,7 @@ function requireEnum(xchain, v, allowed, name) {
 // integer shape (optional leading '-', then one-or-more digits, nothing else)
 // with plain character comparisons; a regex literal would be rejected by the VM's
 // determinism validator (RegExp is not allowed in contract source).
+// Keep min, max, and accepted values within the exact +/-(2^53-1) integer range.
 function requireIntInRange(xchain, v, min, max, name) {
     var msg = name + ' must be an integer in [' + min + ', ' + max + ']';
     var s = (typeof v === 'string') ? v : '';
@@ -152,5 +154,5 @@ function requireIntInRange(xchain, v, min, max, name) {
     }
     xchain.require(ok, msg);
     var n = parseInt(s, 10);
-    xchain.require(n >= min && n <= max, msg);
+    xchain.require(min >= -9007199254740991 && max <= 9007199254740991 && n >= min && n <= max, msg);
 }

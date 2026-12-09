@@ -69,7 +69,7 @@ module.exports = {
     meta: {
         name:        'Escrow',
         description: 'Two-party escrow with an arbiter: a buyer deposits tokens for a seller, and the funds are released, refunded, or reclaimed after a deadline only on an authorized instruction from the buyer, the seller, or the arbiter.',
-        version:     '1.5.3'
+        version:     '1.6.0'
     },
 
     // Self-declared display metadata for wallets/explorers (spec:
@@ -308,7 +308,7 @@ function requireIntInRange(xchain, v, min, max, name) {
     }
     xchain.require(ok, msg);
     var n = parseInt(s, 10);
-    xchain.require(n >= min && n <= max, msg);
+    xchain.require(min >= -9007199254740991 && max <= 9007199254740991 && n >= min && n <= max, msg);
 }
 
 // Return true when a >= b exactly, by the sign of the exact subtract ('-0' is zero).

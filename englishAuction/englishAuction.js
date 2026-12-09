@@ -90,7 +90,7 @@ module.exports = {
     meta: {
         name:        'English Auction',
         description: 'Ascending-bid auction: each new bid must strictly exceed the current high bid and refunds the bidder it topped in the same execution, and after the deadline anyone can settle the item to the high bidder and the winning bid to the seller. Not for value: see README (21336).',
-        version:     '1.8.0'
+        version:     '1.9.0'
     },
 
     // Self-declared display metadata for wallets/explorers (spec:
@@ -368,7 +368,7 @@ function requireIntInRange(xchain, v, min, max, name) {
     }
     xchain.require(ok, msg);
     var n = parseInt(s, 10);
-    xchain.require(n >= min && n <= max, msg);
+    xchain.require(min >= -9007199254740991 && max <= 9007199254740991 && n >= min && n <= max, msg);
 }
 
 // Return true when a >= b exactly, by the sign of the exact subtract ('-0' is zero).

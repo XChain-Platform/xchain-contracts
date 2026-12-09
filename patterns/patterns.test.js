@@ -177,6 +177,8 @@ function buildLibrary() {
 // entry must still name a real declaration whose body DIFFERS from the library's,
 // so an exemption outliving its divergence fails instead of widening the hole.
 const DIVERGENT = {
+    'escrowDelivery/escrowDelivery.js::requireIntInRange':
+        'retains the pre-safe-integer form; its only caller caps at 1000000',
     'priceBet/priceBet.js::heldBalance':
         'one-arg heldBalance(xchain): the bet holds a single tick read from state',
     'priceBetTimed/priceBetTimed.js::heldBalance':
@@ -252,6 +254,12 @@ describe('pattern helpers pasted into templates match the library source', funct
             assert.notStrictEqual(body, helperSource(path.join(DIR, LIBRARY.get(name)), name),
                 key + ' is byte-identical to the library, so the exemption is stale: remove it');
         }
+    });
+
+    it('keeps escrowDelivery integer bounds inside its reserved helper copy safe range', function () {
+        const source = fs.readFileSync(path.join(ROOT, 'escrowDelivery/escrowDelivery.js'), 'utf8');
+        assert.match(source, /var MAX_WINDOW_BLOCKS = 1000000;/);
+        assert.match(source, /requireIntInRange\(xchain, deadlineBlocks, 1, MAX_WINDOW_BLOCKS,/);
     });
 
     defineParityTests(PAIRS);
