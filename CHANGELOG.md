@@ -16,6 +16,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - englishAuction remains labeled NOT FOR VALUE while transaction payment provenance awaits Mainnet activation; once active, `bid()` credits only the caller's payment from the same transaction.
 
 ### Fixed
+- escrowDelivery rejects every colliding buyer, seller, and arbiter pair, and its metadata warns that unrelated delivery-marker substrings can release funds.
 - Integer range helpers reject unsafe bounds and values before parsing, and the pattern documentation names requireAddress as a presence check rather than a format validator.
 - amm's removeLiquidity floors deposited LP shares to the 8-decimal LP grid, so pool state matches the LP the ledger holds.
 - counterpartyBridge `requestClaim` takes an optional page so a burner can read past a flood of other senders' burns, closing the page-1 denial of service (21334).
