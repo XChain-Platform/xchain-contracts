@@ -63,6 +63,27 @@ function call(h, method, params, caller) {
     return h.execute({ contractAddress: ADDR, method: method, params: params || [], caller: caller || 'addr1' });
 }
 
+function assertCallbackOutcome(h, id, r, seed, priceBefore, pendingBefore) {
+    const resp = h.responses[id];
+    if (id !== pendingBefore) {
+        assert.ok(!r.success, 'seed ' + seed + ': non-pending id committed');
+        assert.match(r.error, /not the pending request/);
+    } else if (!resp) {
+        assert.ok(!r.success, 'seed ' + seed + ': unsettled id committed');
+        assert.match(r.error, /no response yet/);
+    } else if (resp.status !== 'ok') {
+        assert.ok(!r.success, 'seed ' + seed + ': failed attestation committed');
+    } else {
+        assert.ok(r.success, r.error);
+        assert.strictEqual(h.state(ADDR, 'price'), resp.payload);
+        assert.strictEqual(h.state(ADDR, 'pending'), null);
+    }
+    if (!r.success) {
+        assert.strictEqual(h.state(ADDR, 'price'), priceBefore, 'a revert changed price');
+        assert.strictEqual(h.state(ADDR, 'pending'), pendingBefore, 'a revert changed pending');
+    }
+}
+
 (available ? describe : describe.skip)('urlOracle invariants (in-process)', function () {
 
     it('price only ever holds a settled ok payload; nothing moves tokens; seeded call sequences', function () {
@@ -98,21 +119,7 @@ function call(h, method, params, caller) {
                     const priceBefore = h.state(ADDR, 'price');
                     const pendingBefore = h.state(ADDR, 'pending');
                     r = call(h, 'onPrice', [id, 'http_get', 'ok', ''], R.pick(CALLERS));
-                    const resp = h.responses[id];
-                    if (!resp) {
-                        assert.ok(!r.success, 'seed ' + seed + ': unsettled id committed');
-                        assert.match(r.error, /no response yet/);
-                    } else if (resp.status !== 'ok') {
-                        assert.ok(!r.success, 'seed ' + seed + ': failed attestation committed');
-                    } else {
-                        assert.ok(r.success, r.error);
-                        assert.strictEqual(h.state(ADDR, 'price'), resp.payload);
-                        assert.strictEqual(h.state(ADDR, 'pending'), null);
-                    }
-                    if (!r.success) {
-                        assert.strictEqual(h.state(ADDR, 'price'), priceBefore, 'a revert changed price');
-                        assert.strictEqual(h.state(ADDR, 'pending'), pendingBefore, 'a revert changed pending');
-                    }
+                    assertCallbackOutcome(h, id, r, seed, priceBefore, pendingBefore);
                 }
                 if (r) assert.ok(r.actions.every((a) => a.action === 'ATTEST'), 'seed ' + seed + ': token action emitted');
                 const price = h.state(ADDR, 'price');
@@ -136,6 +143,18 @@ function call(h, method, params, caller) {
         assert.match(call(h, 'requestPrice', [{ toString: () => URL }]).error, /url required/);
     });
 
+    it('requestPrice accepts HTTPS only and emits nothing for other schemes', function () {
+        const h = setup();
+        for (const url of ['http://host/x', 'file:///etc/passwd', 'ftp://host/x',
+                           'data:text/plain,x', '//host/x', 'httpsx://host/x']) {
+            const r = call(h, 'requestPrice', [url]);
+            assert.strictEqual(r.success, false, url);
+            assert.match(r.error, /https URL required/);
+            assert.strictEqual(r.actions.length, 0);
+        }
+        assert.ok(call(h, 'requestPrice', ['HTTPS://host/x']).success);
+    });
+
     it('a failed attestation reverts and leaves pending set for a later request', function () {
         const h = setup();
         const id = call(h, 'requestPrice', [URL]).result;
@@ -145,9 +164,7 @@ function call(h, method, params, caller) {
         assert.strictEqual(h.state(ADDR, 'price'), null);
     });
 
-    // KNOWN LIMITATION (documented in urlOracle.js and README): onPrice is not pinned
-    // to the pending request. This pins the documented behaviour so a change to it is visible.
-    it('documented limitation: an older settled response replays over a newer price and clears pending', function () {
+    it('rejects a settled response replay without changing price or pending, then settles the pending request', function () {
         const h = setup();
         const old = call(h, 'requestPrice', [URL]).result;
         h.seedAttestation(old, { status: 'ok', payload: '100', providerId: 'http_get' });
@@ -156,10 +173,15 @@ function call(h, method, params, caller) {
         h.seedAttestation(fresh, { status: 'ok', payload: '200', providerId: 'http_get' });
         assert.ok(call(h, 'onPrice', [fresh]).success);
         const third = call(h, 'requestPrice', [URL], 'stranger').result;
+        h.seedAttestation(third, { status: 'ok', payload: '300', providerId: 'http_get' });
         assert.strictEqual(h.state(ADDR, 'pending'), third);
         const replay = call(h, 'onPrice', [old], 'stranger');
-        assert.ok(replay.success, replay.error);
-        assert.strictEqual(h.state(ADDR, 'price'), '100');
+        assert.strictEqual(replay.success, false);
+        assert.match(replay.error, /not the pending request/);
+        assert.strictEqual(h.state(ADDR, 'price'), '200');
+        assert.strictEqual(h.state(ADDR, 'pending'), third);
+        assert.ok(call(h, 'onPrice', [third]).success);
+        assert.strictEqual(h.state(ADDR, 'price'), '300');
         assert.strictEqual(h.state(ADDR, 'pending'), null);
     });
 

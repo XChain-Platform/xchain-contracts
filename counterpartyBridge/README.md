@@ -47,8 +47,8 @@ source+asset-filtered endpoint):
 }
 ```
 
-`requestClaim()` calls this at `/1/15` (page 1, limit **15**, most recent
-first) against `BURN_ADDRESS`; `onClaim` scans `data` for rows whose
+`requestClaim([page])` calls this at `/{page}/15` (page defaults to 1, limit **15**, most recent
+first; `page` is a plain integer from 1 to 100000) against `BURN_ADDRESS`; `onClaim` scans `data` for rows whose
 `source` is the claiming address, whose `asset` matches the deployed
 `cpAsset`, and whose `status` is `valid`, sums every one whose `tx_hash`
 has not already been credited, and sends the total from custody in one shot.
@@ -78,7 +78,9 @@ was rejected outright by the encoder (`Combined compiled payload (20433
 bytes) exceeds maximum (8192)`) before the transaction could even be
 built. 15 rows leaves comfortable headroom under the cap; see "Known
 limitations" for what a shallow page costs once burn volume on the shared
-address grows.
+address grows. A burner whose burn other senders have pushed off page 1 passes a later
+page to `requestClaim`; every burn is nullified by `tx_hash`, so pages can be read in any
+order and no burn is credited twice.
 
 ```
 1. requestClaim()            -> caller asks the network to list every Send
@@ -225,6 +227,8 @@ bridge multiple assets, deploy one instance per asset.
 
 ## Known limitations (this is a teaching example)
 
+- **Bridges deployed before 1.7.0 read only page 1**, so a flood of small burns by another sender could push a legitimate burn out of reach for good; redeploy from 1.7.0 or later.
+
 - **Each instance has finite claim capacity.** `info()` reports current and
   maximum credit and pending key counts. Once credit capacity is exhausted,
   no new burn is paid even though the Counterparty burn is irreversible, so
@@ -248,8 +252,8 @@ bridge multiple assets, deploy one instance per asset.
   still issues an unlocked tick. Redeploy from this version and migrate
   holders rather than keep using one.
 - **`BURN_ADDRESS` is a shared, industry-wide address, not exclusive to
-  this bridge - and the on-chain payload cap means only the most recent
-  ~15 sends to it are ever visible to `onClaim`.** `1BitcoinEaterAddressDontSendf59kuE`
+  this bridge - and the on-chain payload cap means each `requestClaim`
+  reads one page of ~15 sends to it, so a flood needs a later page.** `1BitcoinEaterAddressDontSendf59kuE`
   is a widely-used Bitcoin "eater" address with no known private key -
   many unrelated Counterparty projects burn to it too (confirmed live:
   dozens of unrelated assets show up in its send history, at a real

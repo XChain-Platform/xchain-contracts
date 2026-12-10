@@ -70,10 +70,11 @@ module.exports = function registerExactCustodyTests(tests) {
             assertSuccess(await depositAndFund('10'));
             assertReverted(await bid('alice', '9999.99999999'), 'bid below the minimum');
             assertContractState(env.h.ledger, ADDR, 'highBidder', null);
-            // The rejected DEPOSIT stays in custody, so one more base unit makes exactly minBid.
-            assertSuccess(await bid('bob', '0.00000001'));
+            // Rejected deposits remain in custody but never count toward another caller's bid.
+            assertReverted(await bid('bob', '0.00000001'), 'bid below the minimum');
+            assertSuccess(await bid('carol', '10000'));
             assertContractState(env.h.ledger, ADDR, 'highBid', '10000');
-            assertContractState(env.h.ledger, ADDR, 'highBidder', 'bob');
+            assertContractState(env.h.ledger, ADDR, 'highBidder', 'carol');
         });
 
         registerExactRaiseTests(tests, deployExact);

@@ -233,7 +233,7 @@ module.exports = {
     meta: {
         name:        'Treasury',
         description: 'Poll-governed community treasury with a binding vote, timelock and guardian veto; deployments before OWNER_WITHDRAW_OPT_IN still let the deployer withdraw custody outside that process.',
-        version:     '1.9.0'
+        version:     '1.10.0'
     },
 
     // Self-declared display metadata for wallets/explorers (spec:
@@ -568,7 +568,7 @@ function requireIntInRange(xchain, v, min, max, name) {
     }
     xchain.require(ok, msg);
     var n = parseInt(s, 10);
-    xchain.require(n >= min && n <= max, msg);
+    xchain.require(min >= -9007199254740991 && max <= 9007199254740991 && n >= min && n <= max, msg);
 }
 
 // Quantise a computed quantity DOWN onto a tick's decimal grid. Pure exact string

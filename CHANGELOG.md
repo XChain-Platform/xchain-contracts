@@ -13,8 +13,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 - escrow and escrowDelivery `initialize()` now reject an `amount` that is not a plain decimal string, because an exponent or signed form could never be matched by a deposit.
+- englishAuction remains labeled NOT FOR VALUE while transaction payment provenance awaits Mainnet activation; once active, `bid()` credits only the caller's payment from the same transaction.
 
 ### Fixed
+- escrowDelivery rejects every colliding buyer, seller, and arbiter pair, and its metadata warns that unrelated delivery-marker substrings can release funds.
+- Integer range helpers reject unsafe bounds and values before parsing, and the pattern documentation names requireAddress as a presence check rather than a format validator.
+- amm's removeLiquidity floors deposited LP shares to the 8-decimal LP grid, so pool state matches the LP the ledger holds.
+- counterpartyBridge `requestClaim` takes an optional page so a burner can read past a flood of other senders' burns, closing the page-1 denial of service (21334).
 - treasury bounds proposal state to 64 live records and a fixed terminal archive, limits one proposer to 16 live records, and reclaims abandoned proposals after the configured execution window so proposal traffic cannot permanently exhaust the contract key cap.
 - crowdsale reads its sale-token grid through one checked helper, so corrupt persisted decimals cannot silently change buy or claim rounding.
 - vesting's `claim()` and `revoke()` payout guards now test the floored amount exactly instead of through the tolerant `math.gt`, so a real sub-tolerance payout is no longer refused as nothing to pay.

@@ -6,7 +6,7 @@
 // per-parse charge each round costs over two flat charges and a 200-read page
 // never fits one call; priced, a full page settles inside the default ceiling.
 const PER_ROUND_GAS = 575;
-const FULL_PAGE_GAS = 117199;
+const FULL_PAGE_GAS = 117200;
 const FLAT_PARSE_GAS = 100000;
 
 // Deploy, fund and match a bet on a fresh harness (regtest unless `network` names

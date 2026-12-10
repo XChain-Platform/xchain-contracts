@@ -140,8 +140,7 @@ function registerRequestPrice() {
             const requestId = JSON.parse(result.returnValue);
             assert.match(requestId, /^[0-9a-f]{64}$/);
 
-            // request_id is stored under `pending`. onPrice does not check it -
-            // see KNOWN LIMITATIONS in urlOracle.js.
+            // Confirm the callback identity is stored under `pending`.
             const pending = result.stateChanges.find(c => c.key === 'pending');
             assert.ok(pending && pending.value === requestId, 'pending request_id stored in state');
 
@@ -153,6 +152,23 @@ function registerRequestPrice() {
             const result = await vm.execute(baseExecOpts({ method: 'requestPrice', params: [] }));
             assert.strictEqual(result.success, false);
             assert.match(String(result.error), /url required/);
+        });
+
+        it('refuses every non-HTTPS URL before emitting an attestation request', async function () {
+            const unsafe = [
+                'http://example.com/price',
+                'file:///etc/passwd',
+                'ftp://example.com/price',
+                'data:text/plain,100',
+                '//example.com/price',
+                'httpsx://example.com/price'
+            ];
+            for (const url of unsafe) {
+                const result = await vm.execute(baseExecOpts({ method: 'requestPrice', params: [url] }));
+                assert.strictEqual(result.success, false, url + ' must be refused');
+                assert.match(String(result.error), /https URL required/);
+                assert.strictEqual(result.emittedActions.length, 0);
+            }
         });
     });
 }
@@ -200,9 +216,11 @@ function registerOnPrice() {
         it('commits the settled URL body to state once the response is available', settledRoundTrip);
 
         it('reverts if the callback runs before the response has settled', async function () {
+            const requestId = 'ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff';
             const result = await vm.execute(baseExecOpts({
                 method: 'onPrice',
-                params: ['ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff'],
+                params: [requestId],
+                state: { pending: requestId },
                 attestationData: { getResponse: () => null }
             }));
             assert.strictEqual(result.success, false);
@@ -210,9 +228,11 @@ function registerOnPrice() {
         });
 
         it('reverts if the providers could not fulfill the request', async function () {
+            const requestId = 'ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff';
             const result = await vm.execute(baseExecOpts({
                 method: 'onPrice',
-                params: ['ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff'],
+                params: [requestId],
+                state: { pending: requestId },
                 attestationData: { getResponse: () => ({ status: 'failed', payload: '', providerId: 'http_get' }) }
             }));
             assert.strictEqual(result.success, false);

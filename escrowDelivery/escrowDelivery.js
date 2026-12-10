@@ -51,6 +51,10 @@
 // a genuine dispute still resolves through the buyer/seller/arbiter/deadline
 // paths, not just automation.
 //
+// KNOWN LIMITATIONS (teaching baseline, not for value)
+// Treat the raw marker as untrusted: an unrelated occurrence of the substring marker can release the escrow.
+// Use a schema-aware, shipment-specific check before adapting this template for value.
+//
 // CUSTODY MODEL: identical to `escrow` (read that template first). Fund in one
 // transaction with BATCH(DEPOSIT(this, TICK, AMOUNT), EXECUTE(this, "fund")).
 // A BATCH is NOT atomic: a fund() that reverts leaves the DEPOSIT ahead of it
@@ -77,8 +81,8 @@ module.exports = {
     // meta.version must be bumped on any edit to this source (see CONTRIBUTING.md).
     meta: {
         name:        'Delivery Escrow',
-        description: 'Escrow that settles itself on delivery: it carries the two-party escrow custody model with an arbiter and a buyer timeout, plus an attested read of a carrier tracking URL that releases the funds to the seller when the page shows the configured delivery marker.',
-        version:     '1.5.1'
+        description: 'Teaching baseline, not for value: an attested carrier page releases escrow when a raw substring marker matches, so the substring marker can false-positive in unrelated content; use a schema-aware, shipment-specific check for value.',
+        version:     '1.6.0'
     },
 
     abi: { version: 1, methods: {
@@ -116,6 +120,9 @@ module.exports = {
         var trackingUrl     = xchain.getInputParam(7);
 
         xchain.require(buyer && seller && arbiter, 'buyer, seller, arbiter required');
+        xchain.require(buyer !== seller, 'buyer and seller must differ');
+        xchain.require(buyer !== arbiter, 'buyer and arbiter must differ');
+        xchain.require(seller !== arbiter, 'seller and arbiter must differ');
         xchain.require(tick, 'tick required');
         xchain.require(amount, 'amount required');
         requirePlainDecimal(xchain, amount, 'amount');

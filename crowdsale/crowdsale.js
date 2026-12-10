@@ -115,7 +115,7 @@ function requireIntInRange(xchain, v, min, max, name) {
     }
     xchain.require(ok, msg);
     var n = parseInt(s, 10);
-    xchain.require(n >= min && n <= max, msg);
+    xchain.require(min >= -9007199254740991 && max <= 9007199254740991 && n >= min && n <= max, msg);
 }
 
 // Return true when a >= b exactly, by the sign of the exact subtract ('-0' is zero).
@@ -221,7 +221,7 @@ module.exports = {
     meta: {
         name:        'Crowdsale',
         description: 'Capped token sale with a soft cap, a hard cap and a deadline: the contract issues a fixed sale-token inventory at deploy and sends it to buyers who claim after a successful raise, while a raise that misses the soft cap refunds every buyer in full.',
-        version:     '1.8.1'
+        version:     '1.9.0'
     },
 
     // Self-declared display metadata for wallets/explorers (spec:

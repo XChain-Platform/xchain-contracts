@@ -317,14 +317,14 @@ function registerAttacks() {
     });
 }
 
+async function deployWith(params) {
+    const bad = new E2EHarness(XChainVM);
+    bad.seedBalance(BUYER, 'XCHAIN', '1000000');
+    return bad.deploy({ code: CODE, deployer: BUYER, contractAddress: 'C:BTC:2', params: params });
+}
+
 function registerDeployValidation() {
     describe('deploy-time validation', function () {
-        async function deployWith(params) {
-            const bad = new E2EHarness(XChainVM);
-            bad.seedBalance(BUYER, 'XCHAIN', '1000000');
-            return bad.deploy({ code: CODE, deployer: BUYER, contractAddress: 'C:BTC:2', params: params });
-        }
-
         it('rejects an empty deliveryMarker', async function () {
             const r = await deployWith([BUYER, SELLER, ARBITER, TICK, '200', '3', '', TRACKING_URL]);
             assert.strictEqual(r.success, false, 'deploy with an empty deliveryMarker should revert in initialize');
@@ -367,6 +367,24 @@ function registerDeployValidation() {
     });
 }
 
+function registerRoleAndMarkerChecks() {
+    it('rejects every pair of overlapping escrow roles', async function () {
+        const cases = [[[BUYER, BUYER, ARBITER], 'buyer and seller'], [[BUYER, SELLER, BUYER], 'buyer and arbiter'],
+                       [[BUYER, SELLER, SELLER], 'seller and arbiter']];
+        for (const [roles, pair] of cases) {
+            const r = await deployWith(roles.concat([TICK, '200', '3', MARKER, TRACKING_URL]));
+            assert.strictEqual(r.success, false, pair);
+            assert.ok(r.error.includes(pair + ' must differ'), r.error);
+        }
+    });
+
+    it('warns scaffold users and on-chain readers about substring false positives', function () {
+        assert.match(CODE, /KNOWN LIMITATIONS \(teaching baseline, not for value\)/);
+        assert.match(CODE, /unrelated occurrence of the substring marker can release the escrow/);
+        assert.match(CODE, /description:\s*'[^']*Teaching baseline, not for value:[^']*substring marker can false-positive[^']*'/);
+    });
+}
+
 (XChainVM ? describe : describe.skip)('Template: escrowDelivery', function () {
     this.timeout(0);
     registerHappyPath();
@@ -375,6 +393,7 @@ function registerDeployValidation() {
     registerCancel();
     registerAttacks();
     registerDeployValidation();
+    registerRoleAndMarkerChecks();
 });
 
 // Seeded invariant suite on the in-process harness (runs without the VM sibling).

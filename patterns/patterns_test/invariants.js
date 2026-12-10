@@ -205,6 +205,14 @@ function randomDecimal(R) {
         }
         for (const v of ['1e3', '0x10', ' 7', '7 ', '5.99', '+7', '', '-', '9007199254740993', '1'.repeat(400)])
             assert.ok(!ok(h, 'vInt', [v, '0', '1000000']), JSON.stringify(v));
+        assert.ok(!ok(h, 'vInt', ['9007199254740993', '0', '9007199254740992']),
+            'an integer above the safe range must not round down onto max');
+        assert.ok(!ok(h, 'vInt', ['9007199254740992', '0', '9007199254740992']),
+            '2^53 is outside the exact integer range');
+        assert.ok(ok(h, 'vInt', ['9007199254740991', '0', '9007199254740991']),
+            'Number.MAX_SAFE_INTEGER remains accepted');
+        assert.ok(!ok(h, 'vInt', ['-9007199254740993', '-9007199254740992', '0']),
+            'a negative integer outside the safe range must not round up onto min');
         assert.ok(ok(h, 'vInt', ['1000000', '1', '1000000']));
         assert.ok(ok(h, 'vInt', ['007', '1', '10']), 'leading zeros are base-10 integer text (note)');
     });
@@ -226,8 +234,12 @@ function randomDecimal(R) {
         // against '0', so a positive value under 1e-15 reads as non-positive (fails closed).
         for (const v of ['0.000000000000001', '0.0000000000000001'])
             assert.ok(!ok(h, 'vPositive', [v]), v + ' is inside the 1e-15 band (documented tolerance)');
-        assert.ok(ok(h, 'vAddress', ['bc1q']));
+        // Pin requireAddress to presence only across every documented input role.
+        for (const v of ['bc1qexample', 'C:BTC:1', 'TEST', 'proposal-7', 'hello', ' ', '\n'])
+            assert.ok(ok(h, 'vAddress', [v]), JSON.stringify(v));
         assert.ok(!ok(h, 'vAddress', ['']));
+        for (const v of [null, 0, 1, false, true, [], {}])
+            assert.ok(!ok(h, 'vAddress', [v]), JSON.stringify(v));
         assert.ok(!ok(h, 'vAddress', []));
         assert.ok(ok(h, 'vEnum', ['b', 'a,b,c']));
         for (const v of ['', 'B', 'a,b', ' b']) assert.ok(!ok(h, 'vEnum', [v, 'a,b,c']), JSON.stringify(v));

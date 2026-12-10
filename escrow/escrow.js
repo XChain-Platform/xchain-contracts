@@ -55,6 +55,7 @@
 // MAX_WINDOW_BLOCKS is 1e6 blocks (~19 years at 10-minute blocks), the same
 // ceiling treasury.js, priceBet.js and patterns/validation.js use.
 var MAX_WINDOW_BLOCKS = 1000000;
+var MAX_TICK_LENGTH = 250;
 
 // DEPLOYER WITHDRAW. A raw WITHDRAW lets the address that broadcast DEPLOY move
 // custody without running this contract. This template omits meta.ownerWithdraw,
@@ -68,7 +69,7 @@ module.exports = {
     meta: {
         name:        'Escrow',
         description: 'Two-party escrow with an arbiter: a buyer deposits tokens for a seller, and the funds are released, refunded, or reclaimed after a deadline only on an authorized instruction from the buyer, the seller, or the arbiter.',
-        version:     '1.5.1'
+        version:     '1.6.0'
     },
 
     // Self-declared display metadata for wallets/explorers (spec:
@@ -103,8 +104,12 @@ module.exports = {
         var amount        = xchain.getInputParam(4);
         var deadlineBlocks = xchain.getInputParam(5);
 
-        xchain.require(buyer && seller && arbiter, 'buyer, seller, arbiter required');
-        xchain.require(tick, 'tick required');
+        requirePayableAddress(xchain, buyer, 'buyer');
+        requirePayableAddress(xchain, seller, 'seller');
+        requirePayableAddress(xchain, arbiter, 'arbiter');
+        xchain.require(buyer !== seller && buyer !== arbiter && seller !== arbiter,
+            'buyer, seller, arbiter must be distinct');
+        requireTickShape(xchain, tick);
         requirePlainDecimal(xchain, amount, 'amount');
         // Exact sign test: a tolerant gt reads one 18-decimal base unit as zero.
         xchain.require(isPositiveExact(amount), 'amount must be positive');
@@ -197,6 +202,30 @@ module.exports = {
     }
 };
 
+// Settlement roles must be destinations a SEND can pay. Contract-derived addresses
+// contain ':' while base58 and bech32 addresses are alphanumeric, so this character
+// walk rejects values that would let funding succeed but make every payout revert.
+function requirePayableAddress(xchain, value, label) {
+    var s = (typeof value === 'string') ? value : '';
+    var ok = s.length > 0;
+    for (var i = 0; ok && i < s.length; i++) {
+        var c = s.charAt(i);
+        ok = (c >= '0' && c <= '9') || (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z');
+    }
+    xchain.require(ok, label + ' must be a plain address that can receive SEND');
+}
+
+// The tick is later carried by balance reads and SEND actions. Enforce the wire
+// length and delimiters now so an escrow cannot fund under an unpayable tick.
+function requireTickShape(xchain, value) {
+    xchain.require(typeof value === 'string' && value.length > 0, 'tick required');
+    xchain.require(value.length <= MAX_TICK_LENGTH, 'tick must be at most 250 characters');
+    for (var i = 0; i < value.length; i++) {
+        var c = value.charAt(i);
+        xchain.require(c !== '|' && c !== ';', 'tick cannot contain | or ;');
+    }
+}
+
 // settle(xchain, allowedRoles, payeeRole, terminalStatus, requireDeadline)
 // Shared settlement path: authorize the caller, enforce the FUNDED guard (which
 // also blocks any second settlement once the status is terminal), optionally
@@ -279,7 +308,7 @@ function requireIntInRange(xchain, v, min, max, name) {
     }
     xchain.require(ok, msg);
     var n = parseInt(s, 10);
-    xchain.require(n >= min && n <= max, msg);
+    xchain.require(min >= -9007199254740991 && max <= 9007199254740991 && n >= min && n <= max, msg);
 }
 
 // Return true when a >= b exactly, by the sign of the exact subtract ('-0' is zero).

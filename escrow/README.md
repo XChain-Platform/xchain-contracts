@@ -37,7 +37,7 @@ before sending it; a raw read forwarded as a quantity would strand dust custody.
 
 | Method | Who | Effect |
 |---|---|---|
-| `initialize(buyer, seller, arbiter, tick, amount, deadlineBlocks)` | deployer | Sets immutable terms (`amount` must be a plain decimal: digits and at most one decimal point); status → `INIT`. Runs once: a later call reverts with `already initialized`. |
+| `initialize(buyer, seller, arbiter, tick, amount, deadlineBlocks)` | deployer | Sets immutable terms. Roles must be distinct alphanumeric payout addresses, `tick` must fit the token-action wire format, and `amount` must be a plain decimal; status → `INIT`. Runs once: a later call reverts with `already initialized`. |
 | `fund()` | anyone (usually buyer, BATCHed after DEPOSIT) | Verifies the contract holds ≥ `amount` of `tick`; anchors the reclaim deadline (`deadlineBlocks` from **this** block); status → `FUNDED`. |
 | `release()` | buyer **or** arbiter | Sends the held balance to the seller; status → `RELEASED`. |
 | `refund()` | seller **or** arbiter | Sends the held balance to the buyer; status → `REFUNDED`. |
@@ -74,6 +74,10 @@ await sdk.contracts.execute({ contractActionIndex: escrowIndex, method: 'release
 - **Unauthorized settlement.** `release`/`refund`/`timeout` check
   `getSourceAddress()` against the stored roles. A stranger - or the wrong party
   (seller calling `release`, buyer calling `refund`) - is rejected.
+- **Unpayable constructor terms.** `initialize(...)` accepts only alphanumeric
+  buyer, seller, and arbiter addresses that a `SEND` can pay. It also rejects a
+  non-string or overlong tick and either action delimiter (`|` or `;`) before
+  custody can enter an escrow whose settlement would always fail.
 - **Double payout / replay.** Every settlement path requires `status === FUNDED`
   and sets a terminal status (`RELEASED`/`REFUNDED`) in the same execution. The
   state write commits atomically with the emitted `SEND`, so a second EXECUTE sees

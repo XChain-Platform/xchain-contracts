@@ -193,7 +193,7 @@ module.exports = {
     meta: {
         name:        'AMM',
         description: 'Two-token constant-product automated market maker: liquidity providers deposit both tokens for transferable LP share tokens, and swappers trade one token for the other at the k invariant price, paying a 0.3% fee that accrues to the pool.',
-        version:     '1.6.0'
+        version:     '1.6.1'
     },
 
     // Self-declared display metadata for wallets/explorers (spec:
@@ -306,6 +306,7 @@ module.exports = {
             xchain.getBalance(self, lpTick) || '0',
             xchain.state.get('lpInventory')
         );
+        shares = floorToDecimals(shares, LP_DECIMALS);
         xchain.require(isPositiveExact(shares), 'must deposit LP shares');
         // Cap the burn at totalShares exactly: a tolerant lte passes shares up to
         // 1e-12 above it, and the proportional payout would then exceed the reserves.

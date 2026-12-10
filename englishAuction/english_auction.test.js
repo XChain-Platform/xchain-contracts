@@ -8,8 +8,7 @@
 // Runs against the real VM via xchain-vm's E2E harness (isolated-vm / Node 22).
 // Loads the ACTUAL englishAuction.js template (no copy), so the test can never drift.
 //
-// Run from the xchain-vm package so its deps (mocha, isolated-vm, mathjs) resolve:
-//   cd xchain-vm && npx mocha --timeout 0 ../xchain-contracts/englishAuction/english_auction.test.js
+// Resolves the installed xchain-vm dependency, including linked worktree installs.
 
 'use strict';
 
@@ -21,11 +20,12 @@ const registerHappyPathTests = require('./english_auction_test/happy_path_tests'
 const registerAttackTests = require('./english_auction_test/attack_tests');
 const registerExactCustodyTests = require('./english_auction_test/exact_custody_tests');
 const registerDeployValidationTests = require('./english_auction_test/deploy_validation_tests');
+const registerBidDepositTests = require('./english_auction_test/bid_deposit_tests');
 
-const VM_DIR = path.join(__dirname, '..', '..', 'xchain-vm');
 let XChainVM, E2EHarness, assertSuccess, assertReverted, assertEmittedActions,
     assertBalance, assertContractBalance, assertContractState;
 try {
+    const VM_DIR = path.resolve(path.dirname(require.resolve('xchain-vm')), '..');
     XChainVM = require(path.join(VM_DIR, 'src', 'index.js'));
     ({ E2EHarness } = require(path.join(VM_DIR, 'test', 'e2e', 'helpers', 'harness.js')));
     ({ assertSuccess, assertReverted, assertEmittedActions,
@@ -74,7 +74,10 @@ const ADDR   = 'C:BTC:1';
     async function bid(bidder, amount) {
         env.h.seedBalance(bidder, BID, amount);
         env.h.deposit(bidder, ADDR, BID, amount);
-        return env.h.execute({ contractAddress: ADDR, method: 'bid', params: [], caller: bidder });
+        return env.h.execute({
+            contractAddress: ADDR, method: 'bid', params: [], caller: bidder,
+            transactionPayment: { [BID]: amount }
+        });
     }
 
     const tests = {
@@ -86,6 +89,7 @@ const ADDR   = 'C:BTC:1';
     registerAttackTests(tests);
     registerExactCustodyTests(tests);
     registerDeployValidationTests(tests);
+    registerBidDepositTests(tests);
 });
 
 // Seeded invariant suite on the in-process harness (runs without the VM sibling).

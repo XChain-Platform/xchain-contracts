@@ -23,19 +23,10 @@
 //
 // KNOWN LIMITATIONS (this is a teaching example)
 //
-// Both omissions below are deliberate, to keep the round-trip legible. They are
-// stated here rather than only in the README because `scaffold` copies this
-// source file and nothing else, so a fork inherits the gaps either way.
+// Document the remaining deliberate omission here because `scaffold` copies only this source.
 //
-//   - The callback is NOT pinned to the pending request. `onPrice` commits any
-//     request_id carrying a settled `ok` response for this contract, so an
-//     earlier settled response can be replayed by any caller to overwrite
-//     `price` and clear an in-flight `pending`. A production fork should require
-//     request_id === state.get('pending') before committing; the escrowDelivery
-//     template in this library does exactly that (search it for 'not the
-//     outstanding delivery request').
 //   - No access control on `requestPrice`. Anyone can point the contract at any
-//     URL. A production fork should restrict the caller, or fix the URL at
+//     HTTPS URL. A production fork should restrict the caller, or fix the URL at
 //     deploy time.
 
 module.exports = {
@@ -45,8 +36,8 @@ module.exports = {
     // meta.version must be bumped on any edit to this source (see CONTRIBUTING.md).
     meta: {
         name:        'URL Oracle',
-        description: 'Teaching example of reading off-chain HTTP data on chain: it emits an ATTEST http_get request for a URL and stores the price the network agrees on in its callback, deliberately leaving the callback unpinned and the requester unrestricted so a fork sees the gaps it must close.',
-        version:     '1.0.1'
+        description: 'Teaching example of reading off-chain HTTP data on chain: it emits an ATTEST http_get request for a URL and stores the price the network agrees on in its callback, while leaving the requester unrestricted so a fork sees the access control it must add.',
+        version:     '1.0.3'
     },
 
     // Self-declared display metadata for wallets/explorers (spec:
@@ -62,11 +53,12 @@ module.exports = {
     } },
 
     // Ask the network to fetch `url`. Stores the request_id under `pending` and
-    // returns it to the caller. `onPrice` does NOT check the id it is handed
-    // against `pending` - see KNOWN LIMITATIONS above.
+    // returns it to the caller.
     requestPrice: function (xchain) {
         var url = xchain.getInputParam(0);
         xchain.require(typeof url === 'string' && url.length > 0, 'url required');
+        xchain.require(url.substring(0, 8).toLowerCase() === 'https://',
+            'https URL required');
 
         var requestId = xchain.attestation.request(
             'http_get',          // providerId: the HTTP GET attestation provider
@@ -90,6 +82,8 @@ module.exports = {
     // other three arrive regardless and the abi above declares them.
     onPrice: function (xchain) {
         var requestId = xchain.getInputParam(0);
+        var pending = xchain.state.get('pending');
+        xchain.require(typeof pending === 'string' && requestId === pending, 'not the pending request');
 
         var resp = xchain.attestation.getResponse(requestId);
         xchain.require(resp !== null, 'no response yet');
