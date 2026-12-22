@@ -36,8 +36,7 @@
 // round trip with `escrow`'s custody model:
 //
 //   1. requestDelivery() -> emits an ATTEST http_get request for the URL fixed
-//      in the deploy terms,
-//      remembers its request_id.
+//      in the deploy terms and remembers its request_id.
 //   2. (off-chain) N providers GET the URL, sign the body, the indexer
 //      anchors the agreed response on-chain.
 //   3. onDelivery(request_id) -> the indexer calls this back. If the settled
@@ -62,13 +61,11 @@
 // Settlement always sends the contract's ENTIRE balance of the escrowed tick.
 // ---------------------------------------------------------------------------
 
-// Upper bound for the deadline constructor param. A sanity ceiling, not a
-// protocol limit: fund() adds this window to a plain JS block height, so the
-// point is to keep a fat-fingered constructor term inside the exactly-
-// representable integer range rather than to constrain a real escrow.
-// MAX_WINDOW_BLOCKS is 1e6 blocks (~19 years at 10-minute blocks), the same
-// ceiling escrow.js, treasury.js and patterns/validation.js use.
+// Sanity ceiling for the deadline constructor param, not a protocol limit: it keeps
+// a mistyped term inside the exactly representable integer range. 1e6 blocks (~19
+// years at 10-minute blocks), as in escrow.js, treasury.js and patterns/validation.js.
 var MAX_WINDOW_BLOCKS = 1000000;
+var MAX_TICK_LENGTH = 250;
 
 // DEPLOYER WITHDRAW. A raw WITHDRAW lets the address that broadcast DEPLOY move
 // custody without running this contract. This template omits meta.ownerWithdraw,
@@ -82,7 +79,7 @@ module.exports = {
     meta: {
         name:        'Delivery Escrow',
         description: 'Teaching baseline, not for value: an attested carrier page releases escrow when a raw substring marker matches, so the substring marker can false-positive in unrelated content; use a schema-aware, shipment-specific check for value.',
-        version:     '1.6.0'
+        version:     '1.7.0'
     },
 
     abi: { version: 1, methods: {
@@ -119,26 +116,22 @@ module.exports = {
         var deliveryMarker = xchain.getInputParam(6);
         var trackingUrl     = xchain.getInputParam(7);
 
-        xchain.require(buyer && seller && arbiter, 'buyer, seller, arbiter required');
+        requirePayableAddress(xchain, buyer, 'buyer');
+        requirePayableAddress(xchain, seller, 'seller');
+        requirePayableAddress(xchain, arbiter, 'arbiter');
         xchain.require(buyer !== seller, 'buyer and seller must differ');
         xchain.require(buyer !== arbiter, 'buyer and arbiter must differ');
         xchain.require(seller !== arbiter, 'seller and arbiter must differ');
-        xchain.require(tick, 'tick required');
+        requireTickShape(xchain, tick);
         xchain.require(amount, 'amount required');
         requirePlainDecimal(xchain, amount, 'amount');
         xchain.require(xchain.math.gt(amount, '0'), 'amount must be positive');
         xchain.require(typeof deliveryMarker === 'string' && deliveryMarker.length > 0, 'deliveryMarker required');
         xchain.require(typeof trackingUrl === 'string' && trackingUrl.length > 0, 'trackingUrl required');
 
-        // Shape-check the window, do NOT parseInt-then-range-check it. A radix-less
-        // parseInt blesses spellings that mean something else entirely ('1e9' -> 1,
-        // '0x10' -> 16, '7abc' -> 7, ' 7' -> 7, '5.99' -> 5), and deadlineBlocks is
-        // raw deployer text measured in the same deploy that stores it. A seller
-        // reading '1e9' off the DEPLOY action sees a ~19,000-year protection window
-        // while initialize() installs a 1-block one, so the buyer can fund(), take
-        // delivery, and reclaim the entire held balance via timeout() one block
-        // later, bypassing the seller/arbiter settlement path this template exists
-        // to provide. Same hazard, same helper and same ceiling as escrow.js.
+        // Shape-check the window before parseInt, which would read '1e9' as 1: a seller
+        // would see a ~19,000-year window while the buyer could reclaim the held balance
+        // via timeout() one block after funding. Same helper and ceiling as escrow.js.
         requireIntInRange(xchain, deadlineBlocks, 1, MAX_WINDOW_BLOCKS, 'deadlineBlocks');
         var window = parseInt(deadlineBlocks, 10);
 
@@ -172,11 +165,9 @@ module.exports = {
         xchain.state.set('status', 'FUNDED');
     },
 
-    // requestDelivery(): ask the network to fetch the carrier tracking page
-    // fixed at deploy. Permissionless like a liquidation call - anyone can
-    // trigger a check (buyer chasing their order, seller proving they
-    // shipped, arbiter investigating), and the check itself can't move funds
-    // on its own; only a matching onDelivery body can.
+    // requestDelivery(): ask the network to fetch the carrier tracking page fixed at
+    // deploy. Permissionless like a liquidation call: a check cannot move funds on its
+    // own, only a matching onDelivery body can.
     requestDelivery: function (xchain) {
         xchain.require(xchain.state.get('status') === 'FUNDED', 'escrow not funded');
         xchain.require(!xchain.state.get('pending'), 'a delivery check is already pending');
@@ -196,13 +187,10 @@ module.exports = {
         return requestId;
     },
 
-    // onDelivery(request_id): the indexer's callback once the tracking check
-    // settles. Pinned to the outstanding request (unlike the urlOracle
-    // teaching example, which documents this as a known gap) so a stale
-    // settled response for some earlier request can't be replayed to force
-    // a release. If the escrow already settled through another path (e.g.
-    // an arbiter resolved a dispute while the check was in flight), this is
-    // a harmless no-op guarded by the FUNDED check.
+    // onDelivery(request_id): the indexer's callback once the tracking check settles.
+    // Pinned to the outstanding request (unlike the urlOracle teaching example) so a
+    // stale settled response cannot be replayed to force a release. A no-op when the
+    // escrow already settled another way while the check was in flight.
     onDelivery: function (xchain) {
         var requestId = xchain.getInputParam(0);
         xchain.require(requestId === xchain.state.get('pending'), 'not the outstanding delivery request');
@@ -251,10 +239,9 @@ module.exports = {
         settle(xchain, ['buyer'], 'buyer', 'REFUNDED', true);
     },
 
-    // cancel(): the buyer takes back a deposit that landed while the escrow is
-    // still INIT (a BATCH whose fund() reverted leaves the DEPOSIT standing).
-    // Requires a positive held balance and closes the escrow so it cannot be
-    // funded afterwards.
+    // cancel(): the buyer takes back a deposit that landed while the escrow is still
+    // INIT (a BATCH whose fund() reverted leaves the DEPOSIT standing). Requires a
+    // positive held balance and closes the escrow so it cannot be funded afterwards.
     cancel: function (xchain) {
         xchain.require(xchain.state.get('status') === 'INIT', 'escrow not awaiting funds');
         xchain.require(xchain.getSourceAddress() === xchain.state.get('buyer'), 'caller not authorized for this action');
@@ -269,14 +256,10 @@ module.exports = {
 // Throw unless `v` is a canonical base-10 integer string within [min, max]
 // inclusive. Same helper and rationale as patterns/validation.js:requireIntInRange.
 //
-// Validate the SHAPE of `v`, not parseInt(v): a radix-less parseInt silently
-// accepts spellings a magnitude check then blesses ('1e9' -> 1, '0x10' -> 16,
-// '7abc' -> 7, ' 7' -> 7, '5.99' -> 5), so initialize() would store a window the
-// check never truly approved and the escrow would run on terms nobody chose.
-// No RegExp (the VM's determinism validator rejects RegExp in contract source), so
-// this is a character walk. Inlined rather than imported: contract sources load
-// as a single file into the isolated VM, which is why every adopting sibling
-// (escrow.js, treasury.js, stableVault.js, priceBet.js) carries its own copy.
+// Validate the SHAPE of `v`, not parseInt(v), which accepts spellings that mean
+// something else ('1e9' -> 1, '0x10' -> 16, '7abc' -> 7, '5.99' -> 5). A character
+// walk because the VM's determinism validator rejects RegExp, and inlined because a
+// contract loads as a single file.
 function requireIntInRange(xchain, v, min, max, name) {
     var msg = name + ' must be an integer in [' + min + ', ' + max + ']';
     var s = (typeof v === 'string') ? v : '';
@@ -314,6 +297,35 @@ function requirePlainDecimal(xchain, value, label) {
     }
 }
 
+// Settlement roles must be destinations a SEND can pay. Once the VM's
+// chain-aware validator is active it supplies the full checksum and network
+// verdict. Below that gate this keeps the sibling escrow's legacy shape rule.
+function requirePayableAddress(xchain, value, label) {
+    var s = (typeof value === 'string') ? value : '';
+    var ok;
+    if (typeof xchain.isPayableAddress === 'function') {
+        ok = xchain.isPayableAddress(s);
+    } else {
+        ok = s.length > 0;
+        for (var i = 0; ok && i < s.length; i++) {
+            var c = s.charAt(i);
+            ok = (c >= '0' && c <= '9') || (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z');
+        }
+    }
+    xchain.require(ok, label + ' must be a plain address that can receive SEND');
+}
+
+// The tick is later carried by balance reads and SEND actions. Enforce the wire
+// length and delimiters now so an escrow cannot fund under an unpayable tick.
+function requireTickShape(xchain, value) {
+    xchain.require(typeof value === 'string' && value.length > 0, 'tick required');
+    xchain.require(value.length <= MAX_TICK_LENGTH, 'tick must be at most 250 characters');
+    for (var i = 0; i < value.length; i++) {
+        var c = value.charAt(i);
+        xchain.require(c !== '|' && c !== ';', 'tick cannot contain | or ;');
+    }
+}
+
 // Return true when a >= b exactly, by the sign of the exact subtract ('-0' is zero).
 // xchain.math.gte is tolerant (1e-12 relative). Same helper as patterns/validation.js.
 function isAtLeastExact(xchain, a, b) {
@@ -328,10 +340,9 @@ function isAtLeastExact(xchain, a, b) {
     return !(neg && nonzero);
 }
 
-// Return true when v > 0 exactly, by the sign and digits of the value itself.
-// xchain.math.gt treats a value within the absolute tolerance of zero as equal to
-// it, so a real dust balance would be refused. Same helper as
-// patterns/validation.js:isPositiveExact.
+// Return true when v > 0 exactly, by the sign and digits of the value itself: math.gt
+// reads a value within the absolute tolerance of zero as zero, so a real dust balance
+// would be refused. Same helper as patterns/validation.js:isPositiveExact.
 function isPositiveExact(v) {
     var s = String(v);
     if (s.charAt(0) === '-') return false;
@@ -343,11 +354,9 @@ function isPositiveExact(v) {
     return false;
 }
 
-// payout(xchain, payeeRole, terminalStatus): the shared settlement action -
-// mark terminal, then send the entire held balance to the named role. Used
-// both by the automated onDelivery path (no caller authorization: the
-// attestation itself is the authorization) and by settle() below (which adds
-// caller authorization first for the manual paths).
+// payout(xchain, payeeRole, terminalStatus): mark terminal, then send the entire held
+// balance to the named role. onDelivery calls it directly (the attestation is the
+// authorization); settle() below authorizes the caller first for the manual paths.
 function payout(xchain, payeeRole, terminalStatus) {
     var tick = xchain.state.get('tick');
     var held = xchain.math.add(xchain.getBalance(xchain.getContractAddress(), tick) || '0', '0');
@@ -368,10 +377,8 @@ function payout(xchain, payeeRole, terminalStatus) {
 }
 
 // settle(xchain, allowedRoles, payeeRole, terminalStatus, requireDeadline)
-// Manual settlement path: authorize the caller against the stored roles
-// (also blocks any second settlement once the status is terminal, since only
-// FUNDED escrows are settleable), optionally gate on the deadline, then hand
-// off to payout().
+// Manual settlement path: authorize the caller against the stored roles (only a FUNDED
+// escrow settles, so never twice), optionally gate on the deadline, then payout().
 function settle(xchain, allowedRoles, payeeRole, terminalStatus, requireDeadline) {
     xchain.require(xchain.state.get('status') === 'FUNDED', 'escrow not funded / already settled');
 

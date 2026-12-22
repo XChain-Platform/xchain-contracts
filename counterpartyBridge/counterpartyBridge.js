@@ -233,11 +233,11 @@ module.exports = {
     meta: {
         name:        'Counterparty Bridge',
         description: 'Burn-to-mint bridge for a single Counterparty asset: a holder burns the asset to a well-known unspendable address, an off-chain attestation of the tokenscan.io sends API confirms the burn, and the contract then sends the migrated tokens one for one from a supply pre-minted into its own custody with public MINT locked.',
-        version:     '1.7.0'
+        version:     '1.7.1'
     },
 
     abi: { version: 1, methods: {
-        requestClaim: { summary: 'Ask the network to check one page (default 1, 15 rows, newest first) of the burn address history for new burns of cpAsset the caller sent; pass a later page when other senders have pushed a burn past page 1', params: [ { name: 'page', type: 'string', optional: true } ] },
+        requestClaim: { summary: 'Ask the network to check one page (default 1, 15 rows, newest first) of the burn address history for new burns of cpAsset the caller sent; pass a later page when other senders have pushed a burn past page 1', params: [ { name: 'page', type: 'string' } ] },
         // onClaim's first four params are the indexer's fixed attestation preamble
         // (attest/index.js injectCallbackExecute); requestClaim() appends [caller], so the
         // credited address is slot 4 and the whole list is machine-supplied.
