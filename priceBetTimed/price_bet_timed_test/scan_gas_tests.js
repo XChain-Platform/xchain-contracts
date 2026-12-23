@@ -6,8 +6,8 @@
 // normalize() parses two fields of every scanned round, so under the flat
 // per-parse charge each round costs over two flat charges and a 200-read page
 // never fits one call; priced, a full page settles inside the default ceiling.
-const PER_ROUND_GAS = 1342;
-const FULL_PAGE_GAS = 274549;
+const PER_ROUND_GAS = 1486;
+const FULL_PAGE_GAS = 304181;
 const FLAT_PARSE_GAS = 100000;
 
 // Deploy, fund and match a bet on a fresh harness (regtest unless `network` names
