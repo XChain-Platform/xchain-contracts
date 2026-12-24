@@ -185,9 +185,7 @@ async function settledRoundTrip() {
     //    body; we simulate that settled response here.
     const SETTLED_BODY = '42000.50';
     const attestationData = {
-        getResponse: (id) => id === requestId
-            ? { status: 'ok', payload: SETTLED_BODY, providerId: 'http_get', blockIndex: 101, validatorCount: 1 }
-            : null
+        responses: { [requestId]: { status: 'ok', payload: SETTLED_BODY, providerId: 'http_get', blockIndex: 101, validatorCount: 1 } }
     };
 
     // 3. Indexer calls the contract back: onPrice(requestId).
@@ -221,7 +219,7 @@ function registerOnPrice() {
                 method: 'onPrice',
                 params: [requestId],
                 state: { pending: requestId },
-                attestationData: { getResponse: () => null }
+                attestationData: { responses: {} }
             }));
             assert.strictEqual(result.success, false);
             assert.match(String(result.error), /no response yet/);
@@ -233,7 +231,7 @@ function registerOnPrice() {
                 method: 'onPrice',
                 params: [requestId],
                 state: { pending: requestId },
-                attestationData: { getResponse: () => ({ status: 'failed', payload: '', providerId: 'http_get' }) }
+                attestationData: { responses: { [requestId]: { status: 'failed', payload: '', providerId: 'http_get' } } }
             }));
             assert.strictEqual(result.success, false);
             assert.match(String(result.error), /attestation failed: failed/);

@@ -25,11 +25,15 @@ const registerPayoutMemoTests = require('./price_bet_timed_test/payout_memo_test
 const registerScanGasTests = require('./price_bet_timed_test/scan_gas_tests');
 
 const VM_DIR = path.join(__dirname, '..', '..', 'xchain-vm');
+// The scan gas tests switch a rule in this process, so the file runs on the thread the
+// VM gives contracts, where that switch reaches them.
+let { describe } = global;
 let XChainVM, E2EHarness, assertSuccess, assertReverted, assertBalance,
     assertContractBalance, assertContractState;
 try {
     XChainVM = require(path.join(VM_DIR, 'src', 'index.js'));
     ({ E2EHarness } = require(path.join(VM_DIR, 'test', 'e2e', 'helpers', 'harness.js')));
+    ({ describe } = require(path.join(VM_DIR, 'test', 'helpers', 'deep_stack', 'suite.js'))(__filename));
     ({ assertSuccess, assertReverted, assertBalance, assertContractBalance,
        assertContractState }
        = require(path.join(VM_DIR, 'test', 'e2e', 'helpers', 'assertions.js')));

@@ -2,12 +2,12 @@
 
 // Pin the gas a settle() spends scanning pre-deadline rounds on regtest, where
 // the parse argument meter prices parseInt and parseFloat by their argument and
-// the allocation meter prices the objects, arrays, split pieces and helper thunks each round makes.
+// the allocation meter prices the objects, arrays and split pieces each round makes.
 // normalize() parses two fields of every scanned round, so under the flat
 // per-parse charge each round costs over two flat charges and a 200-read page
 // never fits one call; priced, a full page settles inside the default ceiling.
-const PER_ROUND_GAS = 1486;
-const FULL_PAGE_GAS = 304181;
+const PER_ROUND_GAS = 845;
+const FULL_PAGE_GAS = 172351;
 const FLAT_PARSE_GAS = 100000;
 
 // Deploy, fund and match a bet on a fresh harness (regtest unless `network` names
