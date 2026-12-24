@@ -79,7 +79,7 @@ const advisories = [
     // default export, so only modern minimatch (named `import { expand }`)
     // can consume it. Pinning minimatch here keeps the pair from drifting
     // apart into a tree that installs but throws on first glob match.
-    { name: 'minimatch', minSafe: [11, 0, 9], majorSeries: 11 },
+    { name: 'minimatch', minSafe: [11, 0, 10], majorSeries: 11 },
     { name: 'axios', minSafe: [1, 18, 0], majorSeries: 1 },
     { name: 'js-yaml', minSafe: [4, 3, 1], majorSeries: 4 },
     { name: 'serialize-javascript', minSafe: [7, 0, 5], majorSeries: 7 },
