@@ -69,7 +69,7 @@ module.exports = {
     meta: {
         name:        'Escrow',
         description: 'Two-party escrow with an arbiter: a buyer deposits tokens for a seller, and the funds are released, refunded, or reclaimed after a deadline only on an authorized instruction from the buyer, the seller, or the arbiter.',
-        version:     '1.6.0'
+        version:     '1.7.0'
     },
 
     // Self-declared display metadata for wallets/explorers (spec:
@@ -207,10 +207,15 @@ module.exports = {
 // walk rejects values that would let funding succeed but make every payout revert.
 function requirePayableAddress(xchain, value, label) {
     var s = (typeof value === 'string') ? value : '';
-    var ok = s.length > 0;
-    for (var i = 0; ok && i < s.length; i++) {
-        var c = s.charAt(i);
-        ok = (c >= '0' && c <= '9') || (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z');
+    var ok;
+    if (typeof xchain.isPayableAddress === 'function') {
+        ok = xchain.isPayableAddress(s);
+    } else {
+        ok = s.length > 0;
+        for (var i = 0; ok && i < s.length; i++) {
+            var c = s.charAt(i);
+            ok = (c >= '0' && c <= '9') || (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z');
+        }
     }
     xchain.require(ok, label + ' must be a plain address that can receive SEND');
 }

@@ -21,21 +21,17 @@ const path   = require('path');
 const REPO_DIR  = path.join(__dirname, '..');
 const PKG       = JSON.parse(fs.readFileSync(path.join(REPO_DIR, 'package.json'), 'utf8'));
 const PREFLIGHT = 'test/preflight.test.js';
-
 const read       = (...p) => fs.readFileSync(path.join(REPO_DIR, ...p), 'utf8');
 const tplSrc     = (n) => read(n, n + '.js');
 const tplPath    = (n) => path.join(REPO_DIR, n, n + '.js');
 const abiMethods = (mod) => (mod && mod.abi && mod.abi.methods) || {};
 const none       = (offenders, msg) => assert.deepStrictEqual(offenders, [], msg + offenders.join(', '));
-
 function suitePath(name) {
     const snake = name.replace(/([a-z0-9])([A-Z])/g, '$1_$2').toLowerCase();
     const modern = path.join(REPO_DIR, name, snake + '.test.js');
     return fs.existsSync(modern) ? modern : path.join(REPO_DIR, name, name + '.test.js');
 }
-
 const testScriptSpecs = () => String(PKG.scripts.test || '').split(/\s+/).filter(t => t.endsWith('.test.js'));
-
 function discoverTestFiles(dir, out) {
     out = out || [];
     for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
@@ -46,14 +42,12 @@ function discoverTestFiles(dir, out) {
     }
     return out;
 }
-
 function discoverTemplates() {
     return fs.readdirSync(REPO_DIR, { withFileTypes: true })
         .filter(e => e.isDirectory() && e.name !== 'node_modules' && !e.name.startsWith('.'))
         .filter(e => fs.existsSync(tplPath(e.name)))
         .map(e => e.name).sort();
 }
-
 function loadTemplate(name) {
     try { return { mod: require(tplPath(name)) }; } catch (err) { return { err: err }; }
 }
@@ -66,27 +60,21 @@ function templateOffenders(problem) {
     }
     return out;
 }
-
 function offendersOverLoaded(check) {
     const out = [];
     for (const name of discoverTemplates()) { const l = loadTemplate(name); if (!l.err) check(name, l.mod, out); }
     return out;
 }
-
 // The injector's fixed attestation preamble (xchain-indexer attest/index.js
 // injectCallbackExecute): [request_id, provider_id, status, response_payload, ...context].
 const PREAMBLE = [{ name: 'requestId', type: 'string' }, { name: 'providerId', type: 'string' },
                   { name: 'status', type: 'string' }, { name: 'responsePayload' }];
-
 const TOKEN = /("(?:\\[\s\S]|[^"\\])*"|'(?:\\[\s\S]|[^'\\])*'|`(?:\\[\s\S]|[^`\\])*`)|\/\/[^\n]*|\/\*[\s\S]*?\*\//g;
 const blankComments = (src) => src.replace(TOKEN, (m, str) => str || m.replace(/[^\n]/g, ' '));
-
 function deployedContractCode(src) {
     return [...blankComments(src).matchAll(/`([^`]*)`/g)].map(m => blankComments(m[1])).join('\n');
 }
-
 const callsHelper = (code, fn) => new RegExp('\\b' + fn + '\\s*\\(').test(code);
-
 function splitList(src, open) {
     const close = { '(': ')', '[': ']', '{': '}' }[src[open]];
     const args  = [];
@@ -194,6 +182,8 @@ function paramProblem(el) {
     if (!el || typeof el !== 'object' || Array.isArray(el)) return 'not an object literal';
     if (typeof el.name !== 'string' || el.name.length === 0) return 'no string name';
     if (ABI_PARAM_TYPES.indexOf(el.type) === -1) return 'type ' + JSON.stringify(el.type) + ' is not an allowed abi param type';
+    const extra = Object.keys(el).filter(key => key !== 'name' && key !== 'type');
+    if (extra.length > 0) return 'undeclared param key(s) ' + extra.join(', ') + ' (the abi spec defines only name and type)';
     return null;
 }
 
@@ -209,7 +199,7 @@ function abiParamsAreObjects() {
             params.forEach((el, i) => { const why = paramProblem(el); if (why) offenders.push(name + '.' + method + '[' + i + '] (' + why + ')'); });
         }
     }
-    none(offenders, 'the abi readers drop the whole method entry for each of these: ');
+    none(offenders, 'these abi params break the { name, type } shape the abi spec defines: ');
 }
 
 // Unlike abi, `meta` is NOT advisory: under CONTRACT_META_REQUIRED the indexer refuses a
@@ -299,6 +289,10 @@ describe('gate wiring: the preflight cannot be dropped silently', function () {
     it('every discovered template has an adjacent test suite', templatesHaveSuites);
     it('every discovered template declares an advisory abi block', templatesDeclareAbi);
     it('every abi method declares its params as { name, type } object literals', abiParamsAreObjects);
+    it('rejects abi param keys the spec does not define', function () {
+        assert.strictEqual(paramProblem({ name: 'page', type: 'string' }), null);
+        assert.strictEqual(paramProblem({ name: 'page', type: 'string', optional: true }), 'undeclared param key(s) optional (the abi spec defines only name and type)');
+    });
     it('every discovered template declares a consensus-required meta block', templatesDeclareMeta);
     it('every discovered template declares meta as the first exported key', metaIsFirstKey);
     it('every template suite deploys its template through the real VM', suitesDeployThroughVm);
