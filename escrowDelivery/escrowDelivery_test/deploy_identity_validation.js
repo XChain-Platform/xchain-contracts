@@ -14,6 +14,9 @@ module.exports = function registerIdentityValidationTests(tests) {
         return roles.concat([tick || TICK, '200', '3', MARKER, TRACKING_URL]);
     }
 
+    // Last mainnet block before VM_PAYABLE_ADDRESS_ACTIVATION, where only the shape rule applies.
+    const BELOW = { blockHeight: 982271 };
+
     async function deploy(values, overrides) {
         const harness = new E2EHarness(XChainVM, overrides);
         harness.seedBalance(values[0], 'XCHAIN', '1000000');
@@ -29,8 +32,9 @@ module.exports = function registerIdentityValidationTests(tests) {
                 for (const value of malformed) {
                     const roles = [BUYER, SELLER, ARBITER];
                     roles[role] = value;
-                    assert.strictEqual((await deploy(params(roles))).success, false,
-                        'role ' + role + ' value ' + JSON.stringify(value));
+                    for (const overrides of [undefined, BELOW])
+                        assert.strictEqual((await deploy(params(roles), overrides)).success, false,
+                            'role ' + role + ' value ' + JSON.stringify(value));
                 }
             }
         });
@@ -45,8 +49,9 @@ module.exports = function registerIdentityValidationTests(tests) {
         });
 
         it('uses full chain validation above the gate and the shape fallback below it', async function () {
-            const legacy = params([BUYER, SELLER, ARBITER]);
-            assert.strictEqual((await deploy(legacy)).success, true, 'mainnet fallback');
+            const legacy = params(['buyer', 'seller', 'arbiter']);
+            assert.strictEqual((await deploy(legacy, BELOW)).success, true, 'mainnet fallback');
+            assert.strictEqual((await deploy(legacy)).success, false, 'mainnet full validator');
             const regtest = { network: 'regtest', coin: 'BTC', blockHeight: 0 };
             assert.strictEqual((await deploy(legacy, regtest)).success, false, 'regtest full validator');
 

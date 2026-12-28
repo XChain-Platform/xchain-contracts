@@ -30,6 +30,11 @@ const ADDR = 'C:BTC:1';
 const MALLORY = 'mallory';
 const T0 = XChainVM ? new E2EHarness(XChainVM).ledger.blockTimestamp : 0;
 
+// The two escrows take only roles a SEND can pay on mainnet, where the harness runs.
+const BUYER   = '16Jswqk47s9PUcyCc88MMVwzgvHPvtEpf';
+const SELLER  = '31sdgSAvf93fs7wNXJur8LMq8u8HPf9qrp';
+const ARBITER = 'bc1qqyqszqgpqyqszqgpqyqszqgpqyqszqgpyfl4f3';
+
 // Deploy terms each template accepts, and the replayed terms a stranger would use.
 const CASES = [
     { name: 'amm', deployer: 'lp1', params: ['AAA', 'BBB', 'AAABBBLP'], replay: ['AAA', 'BBB', 'MALLORYLP'] },
@@ -43,10 +48,10 @@ const CASES = [
       replay: [MALLORY, 'ITEM', '10', 'TEST', '1000', '100', '10'] },
     { name: 'englishAuction', deployer: 'seller', params: ['seller', 'ITEM', '10', 'TEST', '50', '5'],
       replay: [MALLORY, 'ITEM', '10', 'TEST', '50', '5'] },
-    { name: 'escrow', deployer: 'buyer', params: ['buyer', 'seller', 'arbiter', 'TEST', '200', '3'],
+    { name: 'escrow', deployer: BUYER, params: [BUYER, SELLER, ARBITER, 'TEST', '200', '3'],
       replay: [MALLORY, MALLORY, MALLORY, 'TEST', '1', '1'] },
-    { name: 'escrowDelivery', deployer: 'buyer',
-      params: ['buyer', 'seller', 'arbiter', 'TEST', '200', '3', '"status":"delivered"', 'https://carrier.example.com/track/1'],
+    { name: 'escrowDelivery', deployer: BUYER,
+      params: [BUYER, SELLER, ARBITER, 'TEST', '200', '3', '"status":"delivered"', 'https://carrier.example.com/track/1'],
       replay: [MALLORY, MALLORY, MALLORY, 'TEST', '1', '1', '"status":"delivered"', 'https://carrier.example.com/track/1'] },
     { name: 'priceBet', deployer: 'maker', decimals: ['TEST'],
       params: ['maker', 'BTC/USD', '60000', 'OVER', 'TEST', '100', '7', '5'],
@@ -112,9 +117,9 @@ function registerCustodyCases() {
     it('escrow: a funded escrow cannot be re-initialized and cancelled by a stranger', async function () {
         const c = CASES.find(x => x.name === 'escrow');
         const h = await deployCase(c);
-        h.seedBalance('buyer', 'TEST', '200');
-        h.deposit('buyer', ADDR, 'TEST', '200');
-        assertSuccess(await h.execute({ contractAddress: ADDR, method: 'fund', params: [], caller: 'buyer' }));
+        h.seedBalance(BUYER, 'TEST', '200');
+        h.deposit(BUYER, ADDR, 'TEST', '200');
+        assertSuccess(await h.execute({ contractAddress: ADDR, method: 'fund', params: [], caller: BUYER }));
         await h.execute({ contractAddress: ADDR, method: 'initialize', params: c.replay, caller: MALLORY });
         await h.execute({ contractAddress: ADDR, method: 'cancel', params: [], caller: MALLORY });
         assertBalance(h.ledger, MALLORY, 'TEST', '0');

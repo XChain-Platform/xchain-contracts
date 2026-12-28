@@ -18,6 +18,7 @@ const assert = require('assert');
 const fs = require('fs');
 const path = require('path');
 const registerValidatorSuites = require('./patterns_e2e/validator_suites');
+const registerNonFiniteAmounts = require('./patterns_e2e/non_finite_amounts');
 
 const VM_DIR = path.join(__dirname, '..', '..', 'xchain-vm');
 let XChainVM, E2EHarness, assertSuccess, assertReverted, assertEmittedActions,
@@ -251,6 +252,8 @@ module.exports = {
 
 const ARBITER = 'arbiter';
 
+registerNonFiniteAmounts({ ROLEVAULT, ADDR, OWNER, ARBITER, TICK, XChainVM, E2EHarness, assert });
+
 // `mode` is passed through verbatim, never defaulted with `||`: an empty mode is
 // one of the cases under test, and a falsy default would quietly deploy 'STRICT'
 // instead and turn that assertion into a test of nothing.
@@ -283,8 +286,7 @@ async function snapshotForms() {
 async function atLeastExact() {
     await deployRoleVault();
     const CASES = [['100000', '100000', 'true'], ['100000.00000001', '100000', 'true'],
-        ['100000', '100000.00000001', 'false'], ['0', '0.00000001', 'false'], ['1.10', '1.1', 'true'],
-        ['0', 'Infinity', 'false'], ['Infinity', '100', 'false'], ['NaN', '0', 'false'], ['0', 'NaN', 'false']];
+        ['100000', '100000.00000001', 'false'], ['0', '0.00000001', 'false'], ['1.10', '1.1', 'true']];
     for (const [a, b, want] of CASES) {
         assertSuccess(await run(h, 'atLeast', [a, b], OWNER));
         assertContractState(h.ledger, ADDR, 'atLeast', want);
@@ -300,7 +302,7 @@ async function atLeastExact() {
 async function strictExact() {
     await deployRoleVault();
     const GT = [['100000.00000001', '100000', 'true'], ['100000', '100000', 'false'], ['1.10', '1.1', 'false'],
-        ['100000', '100000.00000001', 'false'], ['Infinity', '100', 'false'], ['NaN', '0', 'false']];
+        ['100000', '100000.00000001', 'false']];
     for (const [a, b, want] of GT) {
         assertSuccess(await run(h, 'exceeds', [a, b], OWNER));
         assertContractState(h.ledger, ADDR, 'exceeds', want);
