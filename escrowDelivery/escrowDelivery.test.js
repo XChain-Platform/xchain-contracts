@@ -31,10 +31,10 @@ try {
 
 const CODE = fs.readFileSync(path.join(__dirname, 'escrowDelivery.js'), 'utf8');
 
-const BUYER    = 'buyer';
-const SELLER   = 'seller';
-const ARBITER  = 'arbiter';
-const STRANGER = 'stranger';
+const BUYER    = '16Jswqk47s9PUcyCc88MMVwzgvHPvtEpf'; // real mainnet addresses: the VM checks roles in full
+const SELLER   = '31sdgSAvf93fs7wNXJur8LMq8u8HPf9qrp';
+const ARBITER  = 'bc1qqyqszqgpqyqszqgpqyqszqgpqyqszqgpyfl4f3';
+const STRANGER = 'bc1pqvpsxqcrqvpsxqcrqvpsxqcrqvpsxqcrqvpsxqcrqvpsxqcrqvpsvk87xn';
 const ADDR     = 'C:BTC:1';
 const TICK     = 'TEST';
 const MARKER   = '"status":"delivered"';
@@ -337,8 +337,7 @@ function registerDeployValidation() {
 
         // Integer-shape gate on deadlineBlocks, the same one escrow.js carries and
         // for the same reason: it is raw deployer text, and a radix-less parseInt
-        // MEASURES it as something else entirely ('1e9' is 1, '0x10' is 16, '7abc'
-        // is 7, ' 7' is 7, '5.99' is 5). The old `parseInt(x) > 0` check then passed
+        // MEASURES it as something else ('1e9' is 1, '0x10' is 16). The old check passed
         // on the mis-measured value and initialize() stored it, so a seller reading
         // '1e9' off the DEPLOY action as a ~19,000-year protection window actually
         // got a 1-block one: the buyer could fund(), take delivery, and reclaim the
@@ -394,6 +393,7 @@ function registerRoleAndMarkerChecks() {
     registerAttacks();
     registerDeployValidation();
     registerRoleAndMarkerChecks();
+    require('./escrowDelivery_test/deploy_identity_validation')({ XChainVM, E2EHarness, assert, BUYER, SELLER, ARBITER, TICK, CODE, MARKER, TRACKING_URL });
 });
 
 // Seeded invariant suite on the in-process harness (runs without the VM sibling).
