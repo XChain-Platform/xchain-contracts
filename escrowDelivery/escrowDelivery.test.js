@@ -31,10 +31,10 @@ try {
 
 const CODE = fs.readFileSync(path.join(__dirname, 'escrowDelivery.js'), 'utf8');
 
-const BUYER    = 'buyer';
-const SELLER   = 'seller';
-const ARBITER  = 'arbiter';
-const STRANGER = 'stranger';
+const BUYER    = '16Jswqk47s9PUcyCc88MMVwzgvHPvtEpf'; // real mainnet addresses: the VM checks roles in full
+const SELLER   = '31sdgSAvf93fs7wNXJur8LMq8u8HPf9qrp';
+const ARBITER  = 'bc1qqyqszqgpqyqszqgpqyqszqgpqyqszqgpyfl4f3';
+const STRANGER = 'bc1pqvpsxqcrqvpsxqcrqvpsxqcrqvpsxqcrqvpsxqcrqvpsxqcrqvpsvk87xn';
 const ADDR     = 'C:BTC:1';
 const TICK     = 'TEST';
 const MARKER   = '"status":"delivered"';

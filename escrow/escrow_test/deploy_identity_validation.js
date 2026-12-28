@@ -7,8 +7,11 @@
 module.exports = function registerIdentityValidationTests(tests) {
     const { XChainVM, E2EHarness, assert, BUYER, SELLER, ARBITER, TICK, CODE } = tests;
 
-    async function deployWith(params) {
-        const bad = new E2EHarness(XChainVM);
+    // Last mainnet block before VM_PAYABLE_ADDRESS_ACTIVATION, where only the shape rule applies.
+    const BELOW = { blockHeight: 982271 };
+
+    async function deployWith(params, overrides) {
+        const bad = new E2EHarness(XChainVM, overrides);
         bad.seedBalance(BUYER, 'XCHAIN', '1000000');
         return bad.deploy({ code: CODE, deployer: BUYER, contractAddress: 'C:BTC:2', params: params });
     }
@@ -27,8 +30,9 @@ module.exports = function registerIdentityValidationTests(tests) {
                 for (const value of malformed) {
                     const params = [BUYER, SELLER, ARBITER, TICK, '200', '3'];
                     params[role] = value;
-                    assert.strictEqual((await deployWith(params)).success, false,
-                        `role ${role} value ${JSON.stringify(value)} must not deploy`);
+                    for (const overrides of [undefined, BELOW])
+                        assert.strictEqual((await deployWith(params, overrides)).success, false,
+                            `role ${role} value ${JSON.stringify(value)} must not deploy`);
                 }
             }
         });
@@ -42,8 +46,9 @@ module.exports = function registerIdentityValidationTests(tests) {
         });
 
         it('uses full chain validation above the gate and the shape fallback below it', async function () {
-            const legacy = [BUYER, SELLER, ARBITER, TICK, '200', '3'];
-            assert.strictEqual((await deployWith(legacy)).success, true, 'mainnet fallback');
+            const legacy = ['buyer', 'seller', 'arbiter', TICK, '200', '3'];
+            assert.strictEqual((await deployWith(legacy, BELOW)).success, true, 'mainnet fallback');
+            assert.strictEqual((await deployWith(legacy)).success, false, 'mainnet full validator');
             assert.strictEqual((await deployRegtest(legacy)).success, false, 'regtest full validator');
 
             const payable = [
